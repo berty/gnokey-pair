@@ -16,8 +16,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gnolang/gno/contribs/gnokey-pair/protocol"
 	"github.com/gnolang/gno/tm2/pkg/commands"
+	"github.com/gnolang/gnokey-mobile2/gnokey-pair/protocol"
 )
 
 func main() {

@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gnolang/gno/contribs/gnokey-pair/protocol"
 	"github.com/gnolang/gno/tm2/pkg/amino"
 	abci "github.com/gnolang/gno/tm2/pkg/bft/abci/types"
 	ctypes "github.com/gnolang/gno/tm2/pkg/bft/rpc/core/types"
 	"github.com/gnolang/gno/tm2/pkg/crypto"
 	"github.com/gnolang/gno/tm2/pkg/std"
+	"github.com/gnolang/gnokey-mobile2/gnokey-pair/protocol"
 )
 
 type fakeNode struct {

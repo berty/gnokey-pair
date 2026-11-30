@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gnolang/gno/contribs/gnokey-pair/relaytest"
+	"github.com/gnolang/gnokey-mobile2/gnokey-pair/relaytest"
 )
 
 func TestPair(t *testing.T) {

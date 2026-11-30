@@ -1,6 +1,6 @@
 # gnokey-pair's relay: the reference magic-wormhole mailbox server, unmodified.
 #
-#   docker build -t gnokey-pair-relay contribs/gnokey-pair/relay
+#   docker build -t gnokey-pair-relay gnokey-pair/relay
 #   docker run -d -p 4000:4000 gnokey-pair-relay
 #
 # It serves ws://<host>:4000/v1; put a TLS proxy in front for wss://.

@@ -1,5 +1,5 @@
 // Package relaytest runs the Python reference mailbox server for tests, from
-// the venv that `make test-deps` builds in contribs/gnokey-pair, or the
+// the venv that `make test-deps` builds in gnokey-pair, or the
 // interpreter WORMHOLE_PYTHON names. Without either, tests that need it skip,
 // unless WORMHOLE_REQUIRE_RELAY is set
 // (.github/workflows/ci-gnokey-pair-relay.yml). Exported so that requesters
@@ -69,7 +69,7 @@ func Need(tb testing.TB) {
 	if python != "" {
 		return
 	}
-	const msg = "no Python venv for the reference mailbox server: run `make test-deps` in contribs/gnokey-pair"
+	const msg = "no Python venv for the reference mailbox server: run `make -C gnokey-pair test-deps`"
 	if os.Getenv("WORMHOLE_REQUIRE_RELAY") != "" {
 		tb.Fatal(msg)
 	}

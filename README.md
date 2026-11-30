@@ -6,18 +6,20 @@ sessions, or any call you choose to sign with the identity) goes to the
 desktop over an end-to-end encrypted magic-wormhole channel. gnokey-pair shows
 its own review and has the unmodified `gnokey` sign.
 
-Design: `docs/superpowers/specs/2026-10-05-gnokey-pair-design.md`.
+Design: [`docs/design.md`](docs/design.md) (the channel and the protocol) and
+[`docs/desktop-design.md`](docs/desktop-design.md) (this CLI).
 
 ## Install
 
-gnokey-pair runs the `gnokey` that holds your keys, so install that too if you
-have not. Build both from a clone of the gno repository:
+gnokey-pair is optional: Gnokey Mobile always offers the `gnokey` command to
+copy. gnokey-pair runs the `gnokey` that holds your keys, so install that too if
+you have not. Build both from a clone of the gnokey-mobile repository:
 
 ```sh
-git clone --depth 1 https://github.com/gnolang/gno.git
-cd gno
-make install.gnokey                  # skip if gnokey is already installed
-make -C contribs/gnokey-pair install # gnokey-pair, into $(go env GOPATH)/bin
+git clone --depth 1 https://github.com/gnolang/gnokey-mobile.git
+cd gnokey-mobile
+make install.gnokey       # skip if your gnokey has sign-data
+make install.gnokey-pair  # gnokey-pair, into $(go env GOPATH)/bin
 ```
 
 ## Use
@@ -69,7 +71,7 @@ Docker, from the repository root (`relay/Dockerfile` also locks its
 dependencies, runs it as a non-root user, and keeps no usage records):
 
 ```sh
-docker build -t gnokey-pair-relay contribs/gnokey-pair/relay
+docker build -t gnokey-pair-relay gnokey-pair/relay
 docker run -d -p 4000:4000 gnokey-pair-relay
 ```
 
@@ -105,11 +107,11 @@ The tests that need a relay run the Python reference mailbox server, pinned in
 test (an in-memory node, the real `gnokey`, a password typed through a pty).
 
 ```sh
-make test-deps   # python3 -m venv .venv, then pip install the pinned versions
-make test        # or make test-relay: with -race, and fails without the venv
+make -C gnokey-pair test-deps   # python3 -m venv .venv, then pip install the pinned versions
+make -C gnokey-pair test        # or test-relay: with -race, and fails without the venv
 ```
 
-Without the venv, those tests skip. The contribs CI matrix has no venv;
-`.github/workflows/ci-gnokey-pair-relay.yml` runs them.
+Without the venv, those tests skip, as in the repository's `make test`;
+`.github/workflows/gnokey-pair-relay.yml` runs them.
 `WORMHOLE_RELAY_LOG=<file>` keeps the server's log. With `-v`, the end-to-end
 test prints what it saw on the terminal.

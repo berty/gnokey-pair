@@ -1,16 +1,9 @@
-rundep := go run -modfile ../../misc/devdeps/go.mod
-golangci_lint := $(rundep) github.com/golangci/golangci-lint/v2/cmd/golangci-lint
-
 # Reference magic-wormhole mailbox server and client, for the wormhole tests.
 venv := .venv
 
 .PHONY: install
 install:
-	go install ./...
-
-.PHONY: lint
-lint:
-	$(golangci_lint) --config ../../.github/golangci.yml run ./...
+	go install .
 
 # Without test-deps, the wormhole tests that need a relay skip.
 .PHONY: test
@@ -21,7 +14,7 @@ test:
 test-deps: $(venv)
 
 # Fails instead of skipping without the venv; run by
-# .github/workflows/ci-gnokey-pair-relay.yml.
+# .github/workflows/gnokey-pair-relay.yml.
 .PHONY: test-relay
 test-relay: $(venv)
 	WORMHOLE_REQUIRE_RELAY=1 go test $(GOTEST_FLAGS) -race ./...

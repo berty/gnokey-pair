@@ -18,9 +18,6 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"github.com/gnolang/gno/contribs/gnokey-pair/protocol"
-	"github.com/gnolang/gno/contribs/gnokey-pair/relaytest"
-	"github.com/gnolang/gno/contribs/gnokey-pair/wormhole"
 	"github.com/gnolang/gno/gno.land/pkg/integration"
 	"github.com/gnolang/gno/gnovm/pkg/gnoenv"
 	rpcclient "github.com/gnolang/gno/tm2/pkg/bft/rpc/client"
@@ -31,6 +28,9 @@ import (
 	"github.com/gnolang/gno/tm2/pkg/sdk/auth"
 	"github.com/gnolang/gno/tm2/pkg/sdk/bank"
 	"github.com/gnolang/gno/tm2/pkg/std"
+	"github.com/gnolang/gnokey-mobile2/gnokey-pair/protocol"
+	"github.com/gnolang/gnokey-mobile2/gnokey-pair/relaytest"
+	"github.com/gnolang/gnokey-mobile2/gnokey-pair/wormhole"
 )
 
 var (
@@ -117,6 +117,11 @@ func newE2E(t *testing.T) *e2e {
 	t.Helper()
 	e := &e2e{relay: relaytest.Shared(t), gnokey: buildGnokey(t)}
 	cfg := integration.TestingMinimalNodeConfig(gnoenv.RootDir())
+	// The node writes its address book under its root dir, which is gno's
+	// root: outside the gno repository that is the read-only module cache.
+	// The root still serves the stdlibs and packages; the address book, an
+	// absolute path, goes to a directory of the test's own.
+	cfg.TMConfig.P2P.AddrBook = filepath.Join(t.TempDir(), "addrbook.json")
 	n, remote := integration.TestingInMemoryNode(t, log.NewNoopLogger(), cfg)
 	t.Cleanup(func() { n.Stop() })
 	e.remote, e.chainID = remote, cfg.Genesis.ChainID

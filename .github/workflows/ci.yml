@@ -1,8 +1,9 @@
 name: ci
 
 # Lint and test every push and pull request; on main, once both pass, release:
-# semantic-release reads the conventional commits since the last tag, tags and
-# writes the GitHub release, then GoReleaser builds and attaches the binaries.
+# semantic-release reads the conventional commits since the last tag and tags,
+# then GoReleaser builds the binaries (the macOS ones signed and notarized) and
+# writes the GitHub release with semantic-release's notes.
 
 on:
   push:
@@ -44,8 +45,9 @@ jobs:
   release:
     needs: [lint, test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # macOS, for Apple's codesign and notarytool (scripts/macos-sign.sh).
+    runs-on: macos-latest
+    timeout-minutes: 45
     permissions:
       contents: write # the tag and the release
     concurrency:
@@ -66,25 +68,49 @@ jobs:
           distribution: goreleaser
           version: "~> v2"
           install-only: true
-      - name: Notarization key
-        # The App Store Connect API key, kept as its PEM text in the secret.
+      - name: Signing certificate and notarization key
+        # The Developer ID certificate goes into a keychain of this run only;
+        # the App Store Connect API key is kept as its PEM text in the secret.
         env:
-          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
-        run: |
-          if [ -n "$MACOS_NOTARY_KEY" ]; then
-            printf '%s\n' "$MACOS_NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
-            echo "MACOS_NOTARY_KEY_PATH=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
-          fi
-      - name: Release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
           MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -base64 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$MACOS_SIGN_P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$MACOS_SIGN_PASSWORD" \
+            -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/developer-id.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1)
+          if [ -z "$identity" ]; then
+            echo "no Developer ID Application identity in MACOS_SIGN_P12" >&2
+            exit 1
+          fi
+          echo "MACOS_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          printf '%s\n' "$MACOS_NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          echo "MACOS_NOTARY_KEY_PATH=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
+      - name: Release
+        # semantic-release tags, then runs GoReleaser (.releaserc.json). If
+        # GoReleaser fails, the tag stays without a release: delete the tag
+        # and re-run this workflow.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
           MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
         run: >-
           npx --yes
           -p semantic-release@24
+          -p @semantic-release/changelog@6
           -p @semantic-release/exec@6
           -p conventional-changelog-conventionalcommits@8
           semantic-release
+      - name: Remove the keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

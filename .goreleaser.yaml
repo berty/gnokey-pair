@@ -1,16 +1,35 @@
-# Run by semantic-release once it has tagged and written the release
-# (.releaserc.json): builds the binaries and attaches them to that release.
+# Run by semantic-release once it has tagged (.releaserc.json): builds the
+# binaries, then writes the release with semantic-release's notes and attaches
+# them. A build that fails leaves no release behind.
 version: 2
 
 project_name: gnokey-pair
 
 builds:
-  - id: gnokey-pair
+  # macOS: signed and notarized after the build, before the archive
+  # (scripts/macos-sign.sh, on the macOS runner of ci.yml).
+  - id: darwin
     main: .
     binary: gnokey-pair
     env:
       - CGO_ENABLED=0
-    goos: [darwin, linux, windows]
+    goos: [darwin]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    hooks:
+      post:
+        - cmd: ./scripts/macos-sign.sh "{{ .Path }}"
+          output: true
+  - id: others
+    main: .
+    binary: gnokey-pair
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, windows]
     goarch: [amd64, arm64]
     ignore:
       - goos: windows
@@ -35,25 +54,6 @@ archives:
 checksum:
   name_template: checksums.txt
 
-# semantic-release writes the notes.
+# The notes are semantic-release's (--release-notes).
 changelog:
   disable: true
-
-release:
-  mode: keep-existing
-
-# Signed with Berty's Developer ID and notarized, so that macOS opens a
-# downloaded binary. Skipped when the secrets are absent.
-notarize:
-  macos:
-    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
-      ids: [gnokey-pair]
-      sign:
-        certificate: "{{ .Env.MACOS_SIGN_P12 }}"
-        password: "{{ .Env.MACOS_SIGN_PASSWORD }}"
-      notarize:
-        issuer_id: "{{ .Env.MACOS_NOTARY_ISSUER_ID }}"
-        key_id: "{{ .Env.MACOS_NOTARY_KEY_ID }}"
-        key: "{{ .Env.MACOS_NOTARY_KEY_PATH }}"
-        wait: true
-        timeout: 20m

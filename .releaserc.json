@@ -10,13 +10,12 @@
       }
     ],
     ["@semantic-release/release-notes-generator", { "preset": "conventionalcommits" }],
-    [
-      "@semantic-release/github",
-      { "successComment": false, "failComment": false, "releasedLabels": false }
-    ],
+    ["@semantic-release/changelog", { "changelogFile": "release-notes.md" }],
     [
       "@semantic-release/exec",
-      { "publishCmd": "GORELEASER_CURRENT_TAG=v${nextRelease.version} goreleaser release --clean" }
+      {
+        "publishCmd": "GORELEASER_CURRENT_TAG=v${nextRelease.version} goreleaser release --clean --release-notes release-notes.md"
+      }
     ]
   ]
 }

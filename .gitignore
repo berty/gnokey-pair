@@ -1,2 +1,4 @@
 .venv/
 dist/
+# written by semantic-release for GoReleaser (.releaserc.json)
+release-notes.md

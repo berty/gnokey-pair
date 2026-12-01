@@ -1,7 +1,6 @@
 // gnokey-pair receives a transaction from a phone over an end-to-end
 // encrypted magic-wormhole channel, shows its own review, and has the
-// unmodified gnokey binary sign it. See
-// docs/superpowers/specs/2026-10-05-gnokey-pair-design.md.
+// unmodified gnokey binary sign it. See docs/design.md.
 package main
 
 import (
@@ -10,19 +9,33 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/berty/gnokey-pair/protocol"
 	"github.com/gnolang/gno/tm2/pkg/commands"
-	"github.com/gnolang/gnokey-mobile2/gnokey-pair/protocol"
 )
 
+// version is set at release time (-ldflags "-X main.version=…").
+var version = "dev"
+
 func main() {
-	cfg := &config{}
-	cmd := commands.NewCommand(
+	cmd := newCommand(&config{}, os.Stdout)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// A second Ctrl-C quits at once.
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
+	cmd.Execute(ctx, os.Args[1:])
+}
+
+func newCommand(cfg *config, out io.Writer) *commands.Command {
+	return commands.NewCommand(
 		commands.Metadata{
 			Name:       "gnokey-pair",
 			ShortUsage: "gnokey-pair [flags]",
@@ -36,16 +49,13 @@ func main() {
 			if len(args) != 0 {
 				return flag.ErrHelp
 			}
+			if cfg.version {
+				_, err := fmt.Fprintln(out, "gnokey-pair", version)
+				return err
+			}
 			return execPair(ctx, *cfg)
 		},
 	)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	// A second Ctrl-C quits at once.
-	go func() {
-		<-ctx.Done()
-		stop()
-	}()
-	cmd.Execute(ctx, os.Args[1:])
 }
 
 func (c *config) RegisterFlags(fs *flag.FlagSet) {
@@ -56,6 +66,7 @@ func (c *config) RegisterFlags(fs *flag.FlagSet) {
 	fs.DurationVar(&c.timeout, "timeout", 10*time.Minute, "how long to wait for the phone")
 	fs.DurationVar(&c.linger, "linger", 10*time.Minute, "after answering, how long to wait for the phone to read the answer")
 	fs.BoolVar(&c.manual, "manual", false, "print the gnokey command instead of running gnokey")
+	fs.BoolVar(&c.version, "version", false, "print the version and exit")
 }
 
 func execPair(ctx context.Context, cfg config) error {

@@ -16,13 +16,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/berty/gnokey-pair/protocol"
+	"github.com/berty/gnokey-pair/wormhole"
 	"github.com/gnolang/gno/gno.land/pkg/sdk/vm"
 	"github.com/gnolang/gno/tm2/pkg/amino"
 	"github.com/gnolang/gno/tm2/pkg/crypto"
 	"github.com/gnolang/gno/tm2/pkg/sdk/auth"
 	"github.com/gnolang/gno/tm2/pkg/std"
-	"github.com/gnolang/gnokey-mobile2/gnokey-pair/protocol"
-	"github.com/gnolang/gnokey-mobile2/gnokey-pair/wormhole"
 )
 
 var versions = protocol.Versions{
@@ -47,6 +47,7 @@ type config struct {
 	timeout time.Duration
 	linger  time.Duration
 	manual  bool // print the gnokey command instead of running gnokey
+	version bool // print the version and exit
 }
 
 // pairing serves one request: one code, one request, one result.

@@ -1,0 +1,13 @@
+gnokey-pair
+Copyright 2026 Berty Technologies
+
+The source files in this repository are licensed under the Apache License,
+Version 2.0 (see LICENSE).
+
+The gnokey-pair binaries also contain code from gno
+(https://github.com/gnolang/gno), at the version named in go.mod. Outside its
+tm2 directory, gno is licensed under the GNO Network General Public License
+(https://gno.land/license), a fork of the GNU Affero General Public License 3.
+A binary built from this repository is therefore distributed under the terms
+of that license as a whole. Its corresponding source is this repository and
+that gno version.

@@ -12,15 +12,43 @@ Design: [`docs/design.md`](docs/design.md) (the channel and the protocol) and
 ## Install
 
 gnokey-pair is optional: Gnokey Mobile always offers the `gnokey` command to
-copy. gnokey-pair runs the `gnokey` that holds your keys, so install that too if
-you have not. Build both from a clone of the gnokey-mobile repository:
+copy. It runs the `gnokey` that holds your keys, so you need that too.
+
+### gnokey-pair
+
+Download the archive for your computer from the
+[latest release](https://github.com/berty/gnokey-pair/releases/latest):
+
+| Computer | Archive |
+|---|---|
+| Mac with Apple silicon (M1 and later) | `gnokey-pair_<version>_darwin_arm64.tar.gz` |
+| Mac with an Intel processor | `gnokey-pair_<version>_darwin_amd64.tar.gz` |
+| Linux, x86-64 | `gnokey-pair_<version>_linux_amd64.tar.gz` |
+| Linux, ARM 64-bit | `gnokey-pair_<version>_linux_arm64.tar.gz` |
+| Windows, x86-64 | `gnokey-pair_<version>_windows_amd64.zip` |
+
+Then put the binary on your `PATH`, for example on a Mac:
 
 ```sh
-git clone --depth 1 https://github.com/gnolang/gnokey-mobile.git
-cd gnokey-mobile
-make install.gnokey       # skip if your gnokey has sign-data
-make install.gnokey-pair  # gnokey-pair, into $(go env GOPATH)/bin
+tar -xzf gnokey-pair_*_darwin_arm64.tar.gz
+sudo mv gnokey-pair /usr/local/bin/
+gnokey-pair -version
 ```
+
+The macOS binaries are signed and notarized. `checksums.txt` in the release
+lists every archive's SHA-256: `shasum -a 256 -c checksums.txt --ignore-missing`.
+
+From source, with Go: `git clone https://github.com/berty/gnokey-pair && cd
+gnokey-pair && make install` (into `$(go env GOPATH)/bin`). `go install
+github.com/berty/gnokey-pair@latest` does not work yet: go.mod replaces gno
+with a fork, for the reason below.
+
+### gnokey
+
+Any gnokey signs transactions. Proving an identity when a web app asks you to
+sign in needs `gnokey sign-data`, which is not in a gno release yet
+([gnolang/gno#6322](https://github.com/gnolang/gno/pull/6322)). Until then,
+build it from a clone of this repository: `make install.gnokey`.
 
 ## Use
 
@@ -71,7 +99,7 @@ Docker, from the repository root (`relay/Dockerfile` also locks its
 dependencies, runs it as a non-root user, and keeps no usage records):
 
 ```sh
-docker build -t gnokey-pair-relay gnokey-pair/relay
+docker build -t gnokey-pair-relay relay
 docker run -d -p 4000:4000 gnokey-pair-relay
 ```
 
@@ -107,8 +135,8 @@ The tests that need a relay run the Python reference mailbox server, pinned in
 test (an in-memory node, the real `gnokey`, a password typed through a pty).
 
 ```sh
-make -C gnokey-pair test-deps   # python3 -m venv .venv, then pip install the pinned versions
-make -C gnokey-pair test        # or test-relay: with -race, and fails without the venv
+make test-deps   # python3 -m venv .venv, then pip install the pinned versions
+make test        # or test-relay: with -race, and fails without the venv
 ```
 
 Without the venv, those tests skip, as in the repository's `make test`;

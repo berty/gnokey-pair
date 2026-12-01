@@ -218,7 +218,7 @@ unless the code window was in front.
  │ Fee        0.0021 GNOT (gas 2,000,000), balance 10 GNOT  │
  │ Simulation ✓ ok, 1,356,267 gas                           │
  │                                                          │
- │ gnokey 1.2.0 at /Users/remi/go/bin/gnokey                │
+ │ gnokey 1.2.0 at ~/go/bin/gnokey                          │
  │                               [Decline]   [Sign…]        │
  └──────────────────────────────────────────────────────────┘
 ```
@@ -302,7 +302,7 @@ The command carries no secret, so the clipboard holds nothing sensitive.
  Networks  dev        http://127.0.0.1:26657                       [Edit] [Remove]
            topaz-1    https://rpc.topaz.testnets.gno.land          [Edit] [Remove]
            Unknown chain: ( ) ask each time  (•) ask, then remember
- gnokey    /Users/remi/go/bin/gnokey  (1.2.0)                      [Change…]
+ gnokey    ~/go/bin/gnokey            (1.2.0)                      [Change…]
            Home: gnokey's default                                  [Change…]
  Relay     wss://gnokey-pair.berty.io/v1                           [Change…]
 ```

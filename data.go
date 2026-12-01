@@ -13,10 +13,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/berty/gnokey-pair/protocol"
 	"github.com/gnolang/gno/tm2/pkg/crypto"
 	"github.com/gnolang/gno/tm2/pkg/crypto/secp256k1"
 	"github.com/gnolang/gno/tm2/pkg/std"
-	"github.com/gnolang/gnokey-mobile2/gnokey-pair/protocol"
 )
 
 // A data request asks the identity to sign a text — a service's challenge —

@@ -2,7 +2,7 @@
 // the venv that `make test-deps` builds in gnokey-pair, or the
 // interpreter WORMHOLE_PYTHON names. Without either, tests that need it skip,
 // unless WORMHOLE_REQUIRE_RELAY is set
-// (.github/workflows/ci-gnokey-pair-relay.yml). Exported so that requesters
+// (.github/workflows/ci.yml). Exported so that requesters
 // such as gnokey-mobile test against the same server.
 package relaytest
 

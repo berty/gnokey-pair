@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/berty/gnokey-pair/protocol"
 	"github.com/gnolang/gno/gno.land/pkg/sdk/vm"
 	"github.com/gnolang/gno/tm2/pkg/crypto"
 	"github.com/gnolang/gno/tm2/pkg/sdk/auth"
 	"github.com/gnolang/gno/tm2/pkg/sdk/bank"
 	"github.com/gnolang/gno/tm2/pkg/std"
-	"github.com/gnolang/gnokey-mobile2/gnokey-pair/protocol"
 )
 
 // review is everything the review shows. All of it comes from the decoded

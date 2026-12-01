@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gnolang/gnokey-mobile2/gnokey-pair/relaytest"
+	"github.com/berty/gnokey-pair/relaytest"
 )
 
 // pythonPeer runs testdata/peer.py and returns its output lines by prefix.

@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/berty/gnokey-pair/protocol"
 	"github.com/gnolang/gno/tm2/pkg/crypto"
 	"github.com/gnolang/gno/tm2/pkg/crypto/secp256k1"
 	"github.com/gnolang/gno/tm2/pkg/std"
-	"github.com/gnolang/gnokey-mobile2/gnokey-pair/protocol"
 )
 
 const testPhrase = "example.com: prove this wallet is yours · 9UQV & +"

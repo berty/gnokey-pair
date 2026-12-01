@@ -1,7 +1,7 @@
 # gnokey-pair: hand a transaction from a phone to desktop `gnokey`
 
 Design doc. Status: accepted. The desktop side is implemented in
-`gnokey-pair/` (moved from gno's `contribs/gnokey-pair` on 2026-12-01), the
+this repository (moved from gno's `contribs/gnokey-pair`, then from gnokey-mobile, on 2026-12-01), the
 phone side in the app. Signing offline and signing by hand (below) are implemented on both
 sides.
 

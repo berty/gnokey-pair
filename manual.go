@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/berty/gnokey-pair/protocol"
 	"github.com/gnolang/gno/tm2/pkg/amino"
 	"github.com/gnolang/gno/tm2/pkg/std"
-	"github.com/gnolang/gnokey-mobile2/gnokey-pair/protocol"
 )
 
 // signedPoll is how often byHand looks at the file the user's gnokey signs.

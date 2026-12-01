@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gnolang/gnokey-mobile2/gnokey-pair/relaytest"
+	"github.com/berty/gnokey-pair/relaytest"
 )
 
 func TestMain(m *testing.M) { relaytest.Main(m) }

@@ -175,7 +175,8 @@ func (n rpcNode) Broadcast(ctx context.Context, tx std.Tx) (*ctypes.ResultBroadc
 var traceMsg = regexp.MustCompile(`(?m)^\s+\d+\s+\S+ - (.+)$`)
 
 // reason condenses a failed result: the error kind and its messages, without
-// the stack trace the log carries.
+// the stack trace the log carries. A log with no trace is the message itself:
+// a node from gno v1.8 logs a refused tx's reason that way.
 func reason(res abci.ResponseBase) string {
 	if res.Error == nil {
 		return res.Log
@@ -183,6 +184,10 @@ func reason(res abci.ResponseBase) string {
 	parts := []string{res.Error.Error()}
 	for _, m := range traceMsg.FindAllStringSubmatch(res.Log, -1) {
 		parts = append(parts, m[1])
+	}
+	// A dump with no message trace carries only a stack: leave it out.
+	if log := strings.TrimSpace(res.Log); len(parts) == 1 && log != "" && log != parts[0] && !strings.Contains(log, "--= Error =--") {
+		parts = append(parts, log)
 	}
 	return strings.Join(parts, ": ")
 }

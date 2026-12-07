@@ -139,13 +139,20 @@ func TestThroughConnectProxy(t *testing.T) {
 			return
 		}
 		defer dst.Close()
-		w.WriteHeader(http.StatusOK)
-		src, _, err := w.(http.Hijacker).Hijack()
+		// Hijack before answering, and read the tunnel through the buffered
+		// reader Hijack returns. With WriteHeader first, Hijack sends the 200
+		// before it stops the server's background read: a client quick to
+		// send its TLS hello then has its first bytes in that buffer, and a
+		// copy from the bare connection would drop them.
+		src, buf, err := w.(http.Hijacker).Hijack()
 		if err != nil {
 			return
 		}
 		defer src.Close()
-		go io.Copy(dst, src)
+		if _, err := src.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n")); err != nil {
+			return
+		}
+		go io.Copy(dst, buf.Reader)
 		io.Copy(src, dst)
 	}))
 	t.Cleanup(proxy.Close)

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/berty/gnokey-pair/protocol"
 	"github.com/gnolang/gno/tm2/pkg/crypto"
-	"github.com/gnolang/gno/tm2/pkg/crypto/secp256k1"
 	"github.com/gnolang/gno/tm2/pkg/std"
 )
 
@@ -60,7 +58,21 @@ func parseDataRequest(raw []byte) (*dataRequest, error) {
 		return nil, invalid("signer: %v", err)
 	}
 	r.signer = signer
+	// The document's own rules: the origin's and the purpose's form, and what
+	// the text may hold beyond the checks above.
+	if _, err := std.SignDataPayload(r.doc()); err != nil {
+		return nil, invalid("%v", err)
+	}
 	return &r, nil
+}
+
+// doc is what the identity signs.
+func (r *dataRequest) doc() std.SignedData {
+	return std.SignedData{ChainID: r.ChainID, Origin: r.Origin, Purpose: r.Purpose, Signer: r.signer, Data: r.Data}
+}
+
+func (r *dataRequest) scope() dataScope {
+	return dataScope{ChainID: r.ChainID, Origin: r.Origin, Purpose: r.Purpose, Signer: r.signer.String()}
 }
 
 // kindOf reads a request's kind before it is parsed for that kind.
@@ -110,7 +122,8 @@ func (p *pairing) processData(ctx context.Context, raw []byte, words string) (*p
 		if p.cfg.home != "" {
 			cmd = append(cmd, "-home", p.cfg.home)
 		}
-		cmd = append(cmd, "-chainid", req.ChainID, "-data-path", dataPath, "-output-document", outPath, req.signer.String())
+		cmd = append(cmd, req.scope().args()...)
+		cmd = append(cmd, "-data-path", dataPath, "-output-document", outPath, req.signer.String())
 		p.printf("\nRun this in another terminal; gnokey-pair then sends the proof to your phone.\n\n%s\n\nWaiting for the proof (at most %s, Ctrl-C to cancel)...\n", shellJoin(cmd), p.cfg.timeout)
 		if proof, err = waitProof(ctx, outPath, p.cfg.timeout); err != nil {
 			return nil, err
@@ -119,7 +132,7 @@ func (p *pairing) processData(ctx context.Context, raw []byte, words string) (*p
 		if key != nil && key.Type == "ledger" {
 			p.printf("Confirm on the Ledger.\n")
 		}
-		err = p.keys.SignData(ctx, dataPath, req.ChainID, req.signer.String(), outPath)
+		err = p.keys.SignData(ctx, dataPath, req.scope(), outPath)
 		switch {
 		case errors.Is(err, errKeyNotFound):
 			return nil, failf(protocol.CodeSignerUnavailable, "%v", err)
@@ -157,6 +170,8 @@ func (p *pairing) renderData(req *dataRequest, key *keyInfo, words string) {
 		}
 	}
 	line(&b, topColumn, "Signer", "%s", signer)
+	line(&b, topColumn, "For", "%s   (the service the proof is good for, as the phone states it)", esc(req.Origin))
+	line(&b, topColumn, "Purpose", "%s", esc(req.Purpose))
 	line(&b, topColumn, "Action", "sign this text to prove the address is yours; nothing goes on chain")
 	b.WriteString("\n")
 	line(&b, topColumn, "Text", "%s", quote(req.Data))
@@ -164,39 +179,10 @@ func (p *pairing) renderData(req *dataRequest, key *keyInfo, words string) {
 	p.printf("%s", b.String())
 }
 
-// proofOutput is gnokey sign-data's output (Adena's SignArbitrary answer).
-type proofOutput struct {
-	Signed    json.RawMessage `json:"signed"`
-	Signature struct {
-		PubKey struct {
-			TypeURL string `json:"typeUrl"`
-			Value   string `json:"value"`
-		} `json:"pubKey"`
-		Signature string `json:"signature"`
-	} `json:"signature"`
-}
-
 // verifyProof checks what gnokey wrote: the request's signer signed the
-// request's text on the request's chain.
+// request's text on the request's chain, for the request's origin and purpose.
 func verifyProof(proof []byte, req *dataRequest) error {
-	var o proofOutput
-	if err := json.Unmarshal(proof, &o); err != nil {
-		return fmt.Errorf("unreadable proof: %w", err)
-	}
-	if o.Signature.PubKey.TypeURL != "/tm.PubKeySecp256k1" {
-		return fmt.Errorf("a %q key, not secp256k1", o.Signature.PubKey.TypeURL)
-	}
-	raw, err := base64.StdEncoding.DecodeString(o.Signature.PubKey.Value)
-	if err != nil || len(raw) != secp256k1.PubKeySecp256k1Size {
-		return errors.New("an unreadable public key")
-	}
-	var pub secp256k1.PubKeySecp256k1
-	copy(pub[:], raw)
-	sig, err := base64.StdEncoding.DecodeString(o.Signature.Signature)
-	if err != nil {
-		return errors.New("an unreadable signature")
-	}
-	signed, err := std.VerifySignData(o.Signed, pub, sig)
+	signed, err := std.VerifySignDataProof(proof)
 	switch {
 	case err != nil:
 		return err
@@ -204,6 +190,10 @@ func verifyProof(proof []byte, req *dataRequest) error {
 		return fmt.Errorf("signed by %s instead of %s", signed.Signer, req.signer)
 	case signed.ChainID != req.ChainID:
 		return fmt.Errorf("signed for %s instead of %s", signed.ChainID, req.ChainID)
+	case signed.Origin != req.Origin:
+		return fmt.Errorf("signed for %s instead of %s", signed.Origin, req.Origin)
+	case signed.Purpose != req.Purpose:
+		return fmt.Errorf("signed for the purpose %s instead of %s", signed.Purpose, req.Purpose)
 	case signed.Data != req.Data:
 		return errors.New("another text was signed")
 	}
@@ -218,7 +208,7 @@ func waitProof(ctx context.Context, path string, timeout time.Duration) ([]byte,
 	tick := time.NewTicker(signedPoll)
 	defer tick.Stop()
 	for {
-		var o proofOutput
+		var o std.SignDataProof
 		if bz, err := os.ReadFile(path); err == nil && json.Unmarshal(bz, &o) == nil && len(o.Signed) > 0 {
 			return bz, nil
 		}

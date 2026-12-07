@@ -81,7 +81,7 @@ func (p *pairing) run(ctx context.Context) error {
 	if p.keys.CanSignData(ctx) {
 		ours.Kinds = append(ours.Kinds, protocol.KindData)
 	} else {
-		p.printf("note: this gnokey has no sign-data, so the phone cannot ask it to sign a text\n")
+		p.printf("note: this gnokey has no sign-data with -origin and -purpose, so the phone cannot ask it to sign a text\n")
 	}
 	ch, err := wormhole.Allocate(actx, wormhole.Config{RelayURL: p.cfg.relay, Versions: protocol.AppVersions(ours)})
 	if err != nil {

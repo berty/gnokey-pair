@@ -487,6 +487,22 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatalf("%s left behind: %v", path, err)
 		}
 	})
+
+	t.Run("data is signed by gnokey sign-data for the origin and purpose", func(t *testing.T) {
+		req := protocol.Request{
+			Kind: protocol.KindData, ChainID: e.chainID, Signer: e.signer.String(),
+			Data: "example.com: prove this wallet is yours · 9UQV", Origin: "https://example.com", Purpose: "gnoconnect/connect",
+			Requester: &protocol.Requester{Name: "e2e", For: "example.com"},
+		}
+		res := e.pair(t, req, regexp.MustCompile(`For +https://example\.com`), regexp.MustCompile(`Purpose +gnoconnect/connect`))
+		if res.Status != protocol.StatusSuccess || len(res.Proof) == 0 {
+			t.Fatalf("%+v", res)
+		}
+		signed, err := std.VerifySignDataProof(res.Proof)
+		if err != nil || signed.Signer != e.signer || signed.ChainID != e.chainID || signed.Origin != req.Origin || signed.Purpose != req.Purpose || signed.Data != req.Data {
+			t.Fatalf("%v %+v", err, signed)
+		}
+	})
 }
 
 // runInTerminal runs command with sh in a terminal of its own, as the user

@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -15,12 +14,22 @@ import (
 	"github.com/gnolang/gno/tm2/pkg/std"
 )
 
-const testPhrase = "example.com: prove this wallet is yours · 9UQV & +"
+const (
+	testPhrase  = "example.com: prove this wallet is yours · 9UQV & +"
+	testOrigin  = "https://example.com"
+	testPurpose = "gnoconnect/connect"
+)
+
+// testDoc is what dataRequestJSON asks to sign.
+func testDoc() std.SignedData {
+	return std.SignedData{ChainID: "test-chain", Origin: testOrigin, Purpose: testPurpose, Signer: signerAddr, Data: testPhrase}
+}
 
 func dataRequestJSON(t *testing.T, edit func(*protocol.Request)) []byte {
 	t.Helper()
 	r := protocol.Request{
 		Kind: protocol.KindData, ChainID: "test-chain", Signer: signerAddr.String(), Data: testPhrase,
+		Origin: testOrigin, Purpose: testPurpose,
 		Requester: &protocol.Requester{Name: "Gnokey Mobile", For: "example.com"},
 	}
 	if edit != nil {
@@ -33,19 +42,23 @@ func dataRequestJSON(t *testing.T, edit func(*protocol.Request)) []byte {
 	return b
 }
 
-// proofJSON is what gnokey sign-data writes for data, signed by key.
-func proofJSON(t *testing.T, key crypto.PrivKey, chainID string, signer crypto.Address, data string) []byte {
+// proofJSON is what gnokey sign-data writes for testDoc, edited, signed by key.
+func proofJSON(t *testing.T, key crypto.PrivKey, edit func(*std.SignedData)) []byte {
 	t.Helper()
-	out, err := signDataProof(key, chainID, signer, data)
+	d := testDoc()
+	if edit != nil {
+		edit(&d)
+	}
+	out, err := signDataProof(key, d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return out
 }
 
-// signDataProof plays gnokey sign-data: Adena's SignArbitrary answer.
-func signDataProof(key crypto.PrivKey, chainID string, signer crypto.Address, data string) ([]byte, error) {
-	payload, err := std.SignDataPayload(chainID, signer, data)
+// signDataProof plays gnokey sign-data: it signs d with key, whoever d names.
+func signDataProof(key crypto.PrivKey, d std.SignedData) ([]byte, error) {
+	payload, err := std.SignDataPayload(d)
 	if err != nil {
 		return nil, err
 	}
@@ -53,14 +66,7 @@ func signDataProof(key crypto.PrivKey, chainID string, signer crypto.Address, da
 	if err != nil {
 		return nil, err
 	}
-	pub := key.PubKey().(secp256k1.PubKeySecp256k1)
-	return json.Marshal(map[string]any{
-		"signed": json.RawMessage(payload),
-		"signature": map[string]any{
-			"pubKey":    map[string]string{"typeUrl": "/tm.PubKeySecp256k1", "value": base64.StdEncoding.EncodeToString(pub[:])},
-			"signature": base64.StdEncoding.EncodeToString(sig),
-		},
-	})
+	return json.Marshal(std.NewSignDataProof(payload, key.PubKey().(secp256k1.PubKeySecp256k1), sig))
 }
 
 func TestParseDataRequest(t *testing.T) {
@@ -76,6 +82,12 @@ func TestParseDataRequest(t *testing.T) {
 		{"no data", func(r *protocol.Request) { r.Data = "" }, "no text to sign"},
 		{"too long", func(r *protocol.Request) { r.Data = strings.Repeat("a", protocol.MaxDataSize+1) }, "exceeds"},
 		{"control character", func(r *protocol.Request) { r.Data = "a\nb" }, "control character"},
+		{"line separator", func(r *protocol.Request) { r.Data = "a\u2028b" }, "data"},
+		{"no origin", func(r *protocol.Request) { r.Origin = "" }, "origin"},
+		{"origin with a path", func(r *protocol.Request) { r.Origin = "https://example.com/" }, "origin"},
+		{"origin in capitals", func(r *protocol.Request) { r.Origin = "https://Example.com" }, "origin"},
+		{"no purpose", func(r *protocol.Request) { r.Purpose = "" }, "purpose"},
+		{"purpose with a space", func(r *protocol.Request) { r.Purpose = "sign in" }, "purpose"},
 		{"a tx too", func(r *protocol.Request) { r.Tx = json.RawMessage(`{}`) }, "carries a transaction"},
 		{"offline", func(r *protocol.Request) { r.Offline = true }, "offline"},
 	} {
@@ -98,14 +110,16 @@ func TestVerifyProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyProof(proofJSON(t, signerKey, "test-chain", signerAddr, testPhrase), req); err != nil {
+	if err := verifyProof(proofJSON(t, signerKey, nil), req); err != nil {
 		t.Fatalf("a good proof: %v", err)
 	}
 	for name, proof := range map[string][]byte{
-		"another key":    proofJSON(t, otherKey, "test-chain", otherAddr, testPhrase),
-		"another chain":  proofJSON(t, signerKey, "other-chain", signerAddr, testPhrase),
-		"another phrase": proofJSON(t, signerKey, "test-chain", signerAddr, "something else"),
-		"not JSON":       []byte("{"),
+		"another key":     proofJSON(t, otherKey, func(d *std.SignedData) { d.Signer = otherAddr }),
+		"another chain":   proofJSON(t, signerKey, func(d *std.SignedData) { d.ChainID = "other-chain" }),
+		"another phrase":  proofJSON(t, signerKey, func(d *std.SignedData) { d.Data = "something else" }),
+		"another origin":  proofJSON(t, signerKey, func(d *std.SignedData) { d.Origin = "https://evil.example" }),
+		"another purpose": proofJSON(t, signerKey, func(d *std.SignedData) { d.Purpose = "username/Reserve" }),
+		"not JSON":        []byte("{"),
 	} {
 		if verifyProof(proof, req) == nil {
 			t.Errorf("%s: accepted", name)
@@ -146,8 +160,10 @@ func TestPipelineData(t *testing.T) {
 			if c.status != protocol.StatusSuccess {
 				return
 			}
-			if !strings.Contains(out, quote(testPhrase)) || !strings.Contains(out, "nothing goes on chain") {
-				t.Errorf("the review does not show the phrase:\n%s", out)
+			for _, want := range []string{quote(testPhrase), "nothing goes on chain", testOrigin, testPurpose} {
+				if !strings.Contains(out, want) {
+					t.Errorf("the review does not show %q:\n%s", want, out)
+				}
 			}
 			req, _ := parseDataRequest(dataRequestJSON(t, nil))
 			if err := verifyProof(res.Proof, req); err != nil {
@@ -170,14 +186,14 @@ func TestPipelineDataByHand(t *testing.T) {
 		done <- res
 	}()
 	path := waitForOutputPath(t, &out) // the -output-document of the printed command
-	if err := writeFile(path, proofJSON(t, signerKey, "test-chain", signerAddr, testPhrase)); err != nil {
+	if err := writeFile(path, proofJSON(t, signerKey, nil)); err != nil {
 		t.Fatal(err)
 	}
 	res := <-done
 	if res.Status != protocol.StatusSuccess || len(res.Proof) == 0 {
 		t.Fatalf("got %+v\n%s", res, out.String())
 	}
-	if !bytes.Contains([]byte(out.String()), []byte("gnokey sign-data -chainid test-chain -data-path ")) {
+	if !bytes.Contains([]byte(out.String()), []byte("gnokey sign-data -chainid test-chain -origin https://example.com -purpose gnoconnect/connect -data-path ")) {
 		t.Errorf("no gnokey sign-data command:\n%s", out.String())
 	}
 }

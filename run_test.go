@@ -107,7 +107,7 @@ func (k *fakeKeys) CanSignData(context.Context) bool { return true }
 
 // SignData plays gnokey sign-data with key: a key that is not the signer's
 // signs as itself, as gnokey would with whatever key it holds.
-func (k *fakeKeys) SignData(_ context.Context, dataPath, chainID, _ string, outPath string) error {
+func (k *fakeKeys) SignData(_ context.Context, dataPath string, scope dataScope, outPath string) error {
 	k.signed++
 	if k.signErr != nil {
 		return k.signErr
@@ -116,7 +116,10 @@ func (k *fakeKeys) SignData(_ context.Context, dataPath, chainID, _ string, outP
 	if err != nil {
 		return err
 	}
-	out, err := signDataProof(k.key, chainID, k.key.PubKey().Address(), string(data))
+	out, err := signDataProof(k.key, std.SignedData{
+		ChainID: scope.ChainID, Origin: scope.Origin, Purpose: scope.Purpose,
+		Signer: k.key.PubKey().Address(), Data: string(data),
+	})
 	if err != nil {
 		return err
 	}

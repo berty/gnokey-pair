@@ -46,9 +46,12 @@ with a fork, for the reason below.
 ### gnokey
 
 Any gnokey signs transactions. Proving an identity when a web app asks you to
-sign in needs `gnokey sign-data`, which is not in a gno release yet
+sign in needs a `gnokey sign-data` that binds the proof to the service's origin
+and a purpose (`-origin`, `-purpose`), which is not in a gno release yet
 ([gnolang/gno#6322](https://github.com/gnolang/gno/pull/6322)). Until then,
-build it from a clone of this repository: `make install.gnokey`.
+build it from a clone of this repository: `make install.gnokey`. With an older
+gnokey, gnokey-pair still signs transactions, and tells the phone it cannot
+sign a text.
 
 ## Use
 

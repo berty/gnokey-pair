@@ -307,6 +307,32 @@ chain just before signing, which removes the staleness problem.
 Absolute times inside the transaction, such as `MsgCreateSession.ExpiresAt`,
 were set by the phone. gnokey-pair shows them and never changes them.
 
+**Proving the identity (`kind: data`).** The phone asks the identity to sign a
+text, a GnoConnect producer's `challenge`, with `gnokey sign-data`. Nothing
+goes on chain and no node is needed.
+
+```json
+{
+  "kind": "data",
+  "chainid": "gnoland-1",
+  "signer": "g1…",
+  "data": "example.com: prove this wallet is yours · 9UQV",
+  "origin": "https://example.com",
+  "purpose": "gnoconnect/connect",
+  "requester": { "name": "Gnokey Mobile", "for": "example.com" }
+}
+```
+
+`data` is at most 4096 bytes of UTF-8 with no control character. `origin`
+(`scheme://host[:port]`, as a browser writes a page's origin) and `purpose`
+(1 to 64 of `A-Z a-z 0-9 . _ / -`) are signed with it, so a proof made for one
+service or one use passes at no other (gno's `docs/resources/sign-data.md`).
+The phone takes `origin` from its requester, the producer's callback, never
+from what the producer asks. gnokey-pair shows both in the review, has
+`gnokey sign-data -chainid … -origin … -purpose …` sign, checks that the proof
+signs exactly the request, and answers it as `proof`. It lists `data` in
+`kinds` only when its gnokey's `sign-data` takes `-origin` and `-purpose`.
+
 ### `result` (desktop → phone)
 
 ```json

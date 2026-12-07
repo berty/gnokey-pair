@@ -37,14 +37,21 @@ const MaxTxSize = 64 << 10
 const MaxDataSize = 4096
 
 type Request struct {
-	Kind      string          `json:"kind"`
-	Mode      string          `json:"mode"`
-	ChainID   string          `json:"chainid"`
-	RPC       string          `json:"rpc,omitempty"` // advisory
-	Signer    string          `json:"signer"`        // bech32 address of the identity
-	Tx        json.RawMessage `json:"tx"`
-	Data      string          `json:"data,omitempty"`      // KindData: the text to sign
-	Requester *Requester      `json:"requester,omitempty"` // display only, never verified
+	Kind    string          `json:"kind"`
+	Mode    string          `json:"mode"`
+	ChainID string          `json:"chainid"`
+	RPC     string          `json:"rpc,omitempty"` // advisory
+	Signer  string          `json:"signer"`        // bech32 address of the identity
+	Tx      json.RawMessage `json:"tx"`
+	Data    string          `json:"data,omitempty"` // KindData: the text to sign
+	// KindData: the service the proof is for, as scheme://host[:port], and
+	// its use, such as "gnoconnect/connect". Both are signed with Data, so a
+	// proof made for one service or one use passes at no other. The phone
+	// takes Origin from its requester (a GnoConnect callback), never from
+	// what the requester asks.
+	Origin    string     `json:"origin,omitempty"`
+	Purpose   string     `json:"purpose,omitempty"`
+	Requester *Requester `json:"requester,omitempty"` // display only, never verified
 
 	// Offline asks gnokey-pair to sign with no network operation, from
 	// Account; only with ModeSignTx, and only to a peer listing FeatureOffline.

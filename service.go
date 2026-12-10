@@ -63,7 +63,7 @@ func (p *pairing) await(ctx context.Context, ours protocol.Versions) (link, erro
 		p.printf("\nOn your phone, choose \"Send to my computer\" or \"Get from my computer\" and scan this code, or type it:\n\n%s\n    %s\n\nWaiting for the phone (%s)...\n", qr, l.Code(), p.cfg.timeout)
 
 		wctx, cancel := context.WithTimeout(ctx, p.cfg.timeout)
-		err = l.Handshake(wctx)
+		err = p.handshake(wctx, l)
 		expired := wctx.Err() != nil
 		cancel()
 		if err == nil {
@@ -79,6 +79,27 @@ func (p *pairing) await(ctx context.Context, ours protocol.Versions) (link, erro
 			p.printf("No phone came; here is a new code.\n")
 		default:
 			return nil, err
+		}
+	}
+}
+
+// handshake waits for the phone to join l. Lines typed meanwhile are read and
+// dropped: left in the terminal, an Enter pressed while waiting would end the
+// link the moment the phone opened it.
+func (p *pairing) handshake(ctx context.Context, l link) error {
+	done := make(chan error, 1)
+	go func() { done <- l.Handshake(ctx) }()
+	terminal := p.in.Err() == nil
+	for {
+		var lines <-chan string
+		if terminal {
+			lines = p.in.Line()
+		}
+		select {
+		case err := <-done:
+			return err
+		case <-lines:
+			terminal = p.in.Err() == nil
 		}
 	}
 }

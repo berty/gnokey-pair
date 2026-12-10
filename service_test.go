@@ -342,3 +342,34 @@ func TestServiceStartupRelayError(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// A line typed while gnokey-pair waits for a phone (Enter, out of habit) must
+// not end the link the phone opens next.
+func TestServiceLineTypedBeforeThePhoneIsIgnored(t *testing.T) {
+	t.Parallel()
+	l := newFakeLink("7-a-b", multiPhone)
+	joined := make(chan struct{})
+	l.handshake = func(ctx context.Context) error {
+		select {
+		case <-joined:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	c := startService(t, time.Minute, l)
+	c.waitOut("Waiting for the phone", 1)
+	c.typeLine("\n")
+	time.Sleep(50 * time.Millisecond)
+	close(joined)
+	c.waitOut(waiting, 1)
+	phoneSends(l, identityRequest())
+	c.waitOut("Send which key to the phone?", 1)
+	c.typeLine("1\n")
+	if r := phoneResult(t, l); r.Status != "success" {
+		t.Fatalf("%+v\n%s", r, c.out.String())
+	}
+	if strings.Contains(c.out.String(), "Disconnected.") {
+		t.Fatalf("a line typed before the phone ended its link:\n%s", c.out.String())
+	}
+}

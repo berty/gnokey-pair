@@ -1,6 +1,9 @@
 package protocol
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestPairingURI(t *testing.T) {
 	t.Parallel()
@@ -27,5 +30,44 @@ func TestPairingURI(t *testing.T) {
 		if _, _, err := ParsePairingURI(bad); err == nil {
 			t.Errorf("%q: no error", bad)
 		}
+	}
+}
+
+func TestIdentityURIRoundTrip(t *testing.T) {
+	t.Parallel()
+	uri := IdentityURI("g1abc", "my key;x")
+	if want := "gnopair:identity/g1abc?name=my+key%3Bx"; uri != want {
+		t.Fatalf("got %s, want %s", uri, want)
+	}
+	addr, name, err := ParseIdentityURI(uri)
+	if err != nil || addr != "g1abc" || name != "my key;x" {
+		t.Fatalf("got %q %q %v", addr, name, err)
+	}
+	if !IsIdentityURI(uri) || IsIdentityURI(PairingURI("7-a-b", DefaultRelay)) {
+		t.Fatal("IsIdentityURI")
+	}
+}
+
+func TestParseIdentityURIErrors(t *testing.T) {
+	t.Parallel()
+	for _, bad := range []string{
+		"gnopair:7-a-b",
+		"gnopair:identity/?name=x",
+		"gnopair:identity/g1abc",
+		"gnopair:identity/g1abc?name=",
+		"gnopair:identity/g1abc?name=%zz",
+		"identity/g1abc?name=k",
+	} {
+		if _, _, err := ParseIdentityURI(bad); err == nil {
+			t.Errorf("%q: no error", bad)
+		}
+	}
+}
+
+func TestParsePairingURIRefusesIdentity(t *testing.T) {
+	t.Parallel()
+	_, _, err := ParsePairingURI(IdentityURI("g1abc", "k"))
+	if err == nil || !strings.Contains(err.Error(), "identity QR") {
+		t.Fatalf("got %v", err)
 	}
 }

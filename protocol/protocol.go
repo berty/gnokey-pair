@@ -22,12 +22,19 @@ func AppVersions(v Versions) map[string]Versions { return map[string]Versions{Ve
 const (
 	KindTx   = "tx"   // an unsigned std.Tx, amino JSON
 	KindData = "data" // a text for the identity to sign with gnokey sign-data
+	// KindIdentity asks for the address and name of a key the user picks on
+	// the computer; nothing is signed.
+	KindIdentity = "identity"
 
 	ModeSendTx = "sendtx" // sign, simulate, broadcast
 	ModeSignTx = "signtx" // sign, return the signed bytes
 
 	// FeatureOffline: gnokey-pair accepts a signtx Request marked Offline.
 	FeatureOffline = "offline"
+	// FeatureMulti: this side keeps the channel for several requests, until
+	// either side sends Close. Both sides must list it; otherwise a channel
+	// carries one request, then Received.
+	FeatureMulti = "multi"
 )
 
 // MaxTxSize bounds Request.Tx.
@@ -92,6 +99,20 @@ type Result struct {
 	SignedTx string          `json:"signedtx,omitempty"` // signtx: base64 amino-binary, broadcast unmodified
 	Manual   bool            `json:"manual,omitempty"`   // sendtx: the user runs the gnokey command; watch the chain
 	Proof    json.RawMessage `json:"proof,omitempty"`    // data: gnokey sign-data's output, checked
+	Identity *Identity       `json:"identity,omitempty"` // identity: the key the user picked
+}
+
+// Identity is a key of the computer's keybase: its bech32 address and its
+// name in gnokey. Both are public; the receiver still checks them.
+type Identity struct {
+	Address string `json:"address"`
+	Name    string `json:"name"`
+}
+
+// Close ends a channel both sides listed FeatureMulti for. Either side may
+// send it; the sender then leaves the mailbox.
+type Close struct {
+	Close bool `json:"close"`
 }
 
 // Received tells gnokey-pair that the phone has read the Result.

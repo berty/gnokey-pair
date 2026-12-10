@@ -373,3 +373,21 @@ func TestServiceLineTypedBeforeThePhoneIsIgnored(t *testing.T) {
 		t.Fatalf("a line typed before the phone ended its link:\n%s", c.out.String())
 	}
 }
+
+// The relay losing the mailbox while gnokey-pair waits for a phone (the
+// laptop slept past the relay's pruning) shows a new code, as a lost link
+// does, rather than ending a service that runs until Ctrl-C.
+func TestServiceNewCodeWhenTheMailboxIsLostBeforeThePhone(t *testing.T) {
+	t.Parallel()
+	lost := newFakeLink("1-lost-mailbox", multiPhone)
+	lost.handshake = func(context.Context) error { return wormhole.ErrMailboxLost }
+	good := newFakeLink("2-good-code", multiPhone)
+	c := startService(t, time.Minute, lost, good)
+	c.waitOut("The relay lost this code; here is a new one.", 1)
+	c.waitOut("Connected to the phone.", 1)
+	select {
+	case err := <-c.done:
+		t.Fatalf("the service ended: %v", err)
+	default:
+	}
+}

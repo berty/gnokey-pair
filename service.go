@@ -77,6 +77,10 @@ func (p *pairing) await(ctx context.Context, ours protocol.Versions) (link, erro
 			p.printf("Someone used a wrong code, so it is burned; here is a new one.\n")
 		case expired:
 			p.printf("No phone came; here is a new code.\n")
+		case errors.Is(err, wormhole.ErrMailboxLost), errors.Is(err, wormhole.ErrClosed), errors.Is(err, wormhole.ErrCrowded):
+			// The relay pruned the mailbox (a laptop that slept), or
+			// others took the code: a new code, as for a lost link.
+			p.printf("The relay lost this code; here is a new one.\n")
 		default:
 			return nil, err
 		}

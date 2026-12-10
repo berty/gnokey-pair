@@ -26,7 +26,7 @@ import (
 
 var versions = protocol.Versions{
 	V:        1,
-	Kinds:    []string{protocol.KindTx},
+	Kinds:    []string{protocol.KindTx, protocol.KindIdentity},
 	Modes:    []string{protocol.ModeSendTx, protocol.ModeSignTx},
 	Features: []string{protocol.FeatureOffline},
 }
@@ -150,8 +150,11 @@ func (p *pairing) serve(ctx context.Context, raw []byte, words string) (protocol
 }
 
 func (p *pairing) process(ctx context.Context, raw []byte, words string) (*protocol.Result, error) {
-	if kindOf(raw) == protocol.KindData {
+	switch kindOf(raw) {
+	case protocol.KindData:
 		return p.processData(ctx, raw, words)
+	case protocol.KindIdentity:
+		return p.processIdentity(ctx, raw, words)
 	}
 	now := p.now()
 	req, err := parseRequest(raw, now)

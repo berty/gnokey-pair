@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -75,17 +74,13 @@ func execPair(ctx context.Context, cfg config) error {
 	}
 	cfg.gnokey = path
 	p := &pairing{
-		cfg:  cfg,
-		in:   newLineReader(os.Stdin),
-		out:  os.Stdout,
-		keys: &gnokeyBin{path: path, home: cfg.home, stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr},
-		dial: dialNode,
-		now:  time.Now,
+		cfg:      cfg,
+		allocate: allocateWormhole(cfg.relay),
+		in:       newLineReader(os.Stdin),
+		out:      os.Stdout,
+		keys:     &gnokeyBin{path: path, home: cfg.home, stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr},
+		dial:     dialNode,
+		now:      time.Now,
 	}
-	err = p.run(ctx)
-	if errors.Is(err, errCancelled) {
-		fmt.Fprintln(os.Stderr, "cancelled")
-		os.Exit(1)
-	}
-	return err
+	return p.run(ctx)
 }

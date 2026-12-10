@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,12 +10,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/berty/gnokey-pair/protocol"
-	"github.com/berty/gnokey-pair/wormhole"
 	"github.com/gnolang/gno/gno.land/pkg/sdk/vm"
 	"github.com/gnolang/gno/tm2/pkg/amino"
 	"github.com/gnolang/gno/tm2/pkg/crypto"
@@ -28,7 +25,7 @@ var versions = protocol.Versions{
 	V:        1,
 	Kinds:    []string{protocol.KindTx, protocol.KindIdentity},
 	Modes:    []string{protocol.ModeSendTx, protocol.ModeSignTx},
-	Features: []string{protocol.FeatureOffline},
+	Features: []string{protocol.FeatureOffline, protocol.FeatureMulti},
 }
 
 const (
@@ -49,85 +46,21 @@ type config struct {
 	version bool // print the version and exit
 }
 
-// pairing serves one request: one code, one request, one result.
+// pairing serves the phone: one code at a time, each carrying one request,
+// or as many as the phone sends when both sides keep the channel (multi).
 type pairing struct {
-	cfg  config
-	in   *lineReader // the terminal; gnokey reads the password from it too
-	out  io.Writer
-	keys keybase
-	dial func(remote string) (node, error)
-	now  func() time.Time
+	cfg      config
+	allocate func(ctx context.Context, v protocol.Versions) (link, error)
+	in       *lineReader // the terminal; gnokey reads the password from it too
+	out      io.Writer
+	keys     keybase
+	dial     func(remote string) (node, error)
+	now      func() time.Time
 
 	pending string // a transaction file the user's gnokey command still needs
 }
 
 func (p *pairing) printf(format string, args ...any) { fmt.Fprintf(p.out, format, args...) }
-
-// run pairs with the phone, serves its request and answers. It returns an
-// error unless the request succeeded.
-func (p *pairing) run(ctx context.Context) error {
-	v, err := p.keys.Version(ctx)
-	if err != nil {
-		return err
-	}
-	p.printf("Signing with %s (gnokey %s)\n", p.cfg.gnokey, esc(v))
-
-	actx, cancel := context.WithTimeout(ctx, allocateTimeout)
-	defer cancel()
-	// data is announced only when this gnokey can sign a text
-	ours := versions
-	ours.Kinds = slices.Clone(versions.Kinds)
-	if p.keys.CanSignData(ctx) {
-		ours.Kinds = append(ours.Kinds, protocol.KindData)
-	} else {
-		p.printf("note: this gnokey has no sign-data with -origin and -purpose, so the phone cannot ask it to sign a text\n")
-	}
-	ch, err := wormhole.Allocate(actx, wormhole.Config{RelayURL: p.cfg.relay, Versions: protocol.AppVersions(ours)})
-	if err != nil {
-		return fmt.Errorf("relay %s: %w", p.cfg.relay, err)
-	}
-	defer func() {
-		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
-		defer cancel()
-		ch.Close(cctx)
-	}()
-	qr, err := renderQR(protocol.PairingURI(ch.Code(), p.cfg.relay))
-	if err != nil {
-		return err
-	}
-	p.printf("\nOn your phone, choose \"Send to my computer\" and scan this code, or type it:\n\n%s\n    %s\n\nWaiting for the phone (%s)...\n", qr, ch.Code(), p.cfg.timeout)
-
-	wctx, cancel := context.WithTimeout(ctx, p.cfg.timeout)
-	defer cancel()
-	if err := ch.Handshake(wctx); err != nil {
-		if errors.Is(err, wormhole.ErrWrongCode) {
-			return errors.New("someone used a wrong code, so this code is burned; run gnokey-pair again")
-		}
-		return err
-	}
-	p.printf("Connected. Check words: %s (your phone shows the same)\n", ch.CheckWords())
-	raw, err := ch.Recv(wctx)
-	if err != nil {
-		return fmt.Errorf("waiting for the request: %w", err)
-	}
-
-	res, err := p.serve(ctx, raw, ch.CheckWords())
-	b, _ := json.Marshal(res)
-	if err := ch.Send(b); err != nil {
-		return fmt.Errorf("answering the phone: %w", err)
-	}
-	if ctx.Err() == nil {
-		p.printf("Waiting for the phone to read the answer (at most %s, Ctrl-C to quit)...\n", p.cfg.linger)
-		lctx, cancel := context.WithTimeout(ctx, p.cfg.linger)
-		defer cancel()
-		ch.Recv(lctx) // received; nothing depends on it
-	}
-	if p.pending != "" {
-		defer os.RemoveAll(p.pending)
-		p.ask(ctx, "Press Enter once you have run the command; the transaction file is then removed. ")
-	}
-	return err
-}
 
 // serve turns a request into its result, and also returns why it did not
 // succeed. Ctrl-C at any point is cancelled.

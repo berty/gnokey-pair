@@ -240,15 +240,18 @@ func (e *e2e) pairAs(t *testing.T, u user, req protocol.Request, review ...*rege
 		u.edit(&cfg)
 	}
 	p := &pairing{
-		cfg:  cfg,
-		in:   newLineReader(tty),
-		out:  tty,
-		keys: &gnokeyBin{path: e.gnokey, home: e.home, stdin: tty, stdout: tty, stderr: tty},
-		dial: dialNode,
-		now:  time.Now,
+		cfg:      cfg,
+		allocate: allocateWormhole(cfg.relay),
+		in:       newLineReader(tty),
+		out:      tty,
+		keys:     &gnokeyBin{path: e.gnokey, home: e.home, stdin: tty, stdout: tty, stderr: tty},
+		dial:     dialNode,
+		now:      time.Now,
 	}
+	runCtx, stopRun := context.WithCancel(ctx)
+	defer stopRun()
 	runErr := make(chan error, 1)
-	go func() { runErr <- p.run(ctx) }()
+	go func() { runErr <- p.run(runCtx) }()
 
 	code := term.wait(t, ctx, codeLine)[1]
 	phone, err := wormhole.Join(ctx, wormhole.Config{RelayURL: e.relay, Versions: protocol.AppVersions(protocol.Versions{V: 1, Kinds: []string{protocol.KindTx}})}, code)
@@ -293,12 +296,15 @@ func (e *e2e) pairAs(t *testing.T, u user, req protocol.Request, review ...*rege
 	if u.finish != nil {
 		u.finish(t, ctx, term, ptmx)
 	}
+	// gnokey-pair keeps serving: a new code shows; Ctrl-C ends it cleanly.
+	term.wait(t, ctx, codeLine)
+	stopRun()
 	err = <-runErr
 	term.mu.Lock()
 	t.Log(term.buf.String()) // shown with -v or on failure
 	term.mu.Unlock()
-	if (err == nil) != (res.Status == protocol.StatusSuccess) {
-		t.Fatalf("gnokey-pair returned %v for %+v", err, res)
+	if err != nil {
+		t.Fatalf("gnokey-pair returned %v", err)
 	}
 	return res
 }

@@ -169,6 +169,15 @@ autostart on Linux the session's), so the app looks in `PATH`,
 `$(go env GOPATH)/bin`, `~/go/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and
 `/usr/bin`, then asks. The path is saved; Settings shows it with the version.
 
+**The lasting link (2026-12).** The CLI now keeps a channel for as many
+requests as the phone sends when both list `multi` (design.md, Messages).
+The app follows it: while a phone is linked the icon and the menu read
+"● Phone connected · <check words>", [Disconnect] sends `close` and shows a new
+code, and a request opens the review as before. An identity request (design.md,
+`kind: identity`) opens a picker of the keys that can sign instead of a review.
+The menu also gets "Show an identity QR…", the window `gnokey-pair identity`
+prints.
+
 ### The code window
 
 The QR and the code, as the CLI prints them:

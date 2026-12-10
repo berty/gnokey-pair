@@ -170,6 +170,19 @@ code uses the phone's configured relay. gnokey-mobile scans from inside the
 handoff screen, not through the OS camera, so the scan always attaches to the
 request on screen.
 
+`gnokey-pair identity` (see Command line) shows a second kind of QR, with no
+channel behind it:
+
+```
+gnopair:identity/<address>?name=<percent-encoded key name>
+```
+
+It carries a key's address and its name in gnokey, both public, for the
+phone's "Get from my computer" when the computer has no network. A pairing
+code is `<number>-<word>…` and never contains `/`, so the two cannot be
+confused. The phone checks both values before using them (an address with
+the `g` prefix; a name of 1 to 64 characters with no control character).
+
 The default is two words: 16 bits per code. SPAKE2 gives an attacker **one
 online guess** per code, and a wrong guess shows on both sides: the PAKE fails
 and the channel closes "scary". gnokey-pair accepts one peer per code. A code is
@@ -183,6 +196,13 @@ for the two native ends, since the content is encrypted end to end. It still
 exposes metadata in clear, it is a dependency the project does not control, and
 a browser on an `https:` page cannot reach a `ws:` server (Phase 2). Both ends
 take `-relay` / a setting.
+
+**Mailbox lifetime.** The reference server keeps a mailbox while any side
+listens to it, and prunes it about ten minutes after both stopped
+(`server.py`, `prune`). gnokey-pair stays subscribed while it serves a phone,
+so a suspended phone reattaches however long it slept. A mailbox keeps every
+message for its whole life; at up to 64 KiB per transaction, a sitting stays
+small.
 
 ### Reachability
 
@@ -260,6 +280,10 @@ request marked `offline` (Signing offline). A phone sends that marker only to
 a gnokey-pair that lists it: an older one would ignore the field and query its
 node anyway.
 
+Both sides send `"features": ["multi"]` when they keep the channel for
+several requests (see Messages). The lasting behavior applies only when both
+list it; otherwise a channel carries one request, as in version 1.
+
 ### Check words
 
 After the PAKE, both sides MUST show the same two words derived from the
@@ -275,6 +299,28 @@ the real phone would also fail the PAKE.
 All messages are JSON, one per application phase. After `version` the phone
 sends `request` (phase `"0"`) and then `received` (phase `"1"`). gnokey-pair
 sends `result` (phase `"0"`).
+
+**On a `multi` channel** (both sides list the feature), each side's phases go
+on, `"0"`, `"1"`, …:
+
+| from | message | when |
+|---|---|---|
+| phone | a `request` (any kind) | only when no request is in flight |
+| phone | `{"close": true}` | the user disconnects |
+| gnokey-pair | a `result` | answers the request in flight |
+| gnokey-pair | `{"close": true}` | the user quits or asks for a new code; after answering any request in flight (`cancelled` on Ctrl-C) |
+
+- At most one request is in flight. The next request acknowledges the
+  previous result: `received` is not sent.
+- The phone always has a read pending on gnokey-pair's next phase. A message
+  that arrives with no request in flight must be `close`; anything else is a
+  protocol error that ends the channel.
+- After sending `close`, a side leaves the mailbox without waiting.
+- A channel that ends without `close` (the relay pruned the mailbox, a side's
+  network stayed away too long) shows as a lost mailbox on the next read or
+  send, and is handled as `close`.
+- Each request is still reviewed and approved in the terminal: a lasting
+  channel grants nothing by itself.
 
 ### `request` (phone → desktop)
 
@@ -332,6 +378,29 @@ from what the producer asks. gnokey-pair shows both in the review, has
 `gnokey sign-data -chainid … -origin … -purpose …` sign, checks that the proof
 signs exactly the request, and answers it as `proof`. It lists `data` in
 `kinds` only when its gnokey's `sign-data` takes `-origin` and `-purpose`.
+
+**Asking for the identity (`kind: identity`).** The phone asks for the address
+and the name of a key, so that the user does not type them. Nothing is
+signed. `mode`, `chainid`, `signer` and `tx` are absent: an address is the
+same on every chain, and the phone does not know it yet.
+
+```json
+{ "kind": "identity", "requester": { "name": "Gnokey Mobile" } }
+```
+
+gnokey-pair runs `gnokey list`, shows the claimed requester, the check words
+and the keys that can sign (`local` and `ledger`, numbered; `offline` and
+`multi` keys are shown as not offered), and asks which one to send. Only the
+chosen key leaves the computer; an empty line answers `cancelled`. The
+answer carries it as `identity`:
+
+```json
+{ "status": "success", "identity": { "address": "g1…", "name": "mykey" } }
+```
+
+An empty keybase, no key that can sign, or an unreadable `gnokey list` are
+all `signer_unavailable`, with the reason in `detail`. gnokey-pair always
+lists `identity` in `kinds`.
 
 ### `result` (desktop → phone)
 
@@ -400,7 +469,15 @@ gnokey-pair [flags]
   -linger <duration>   after answering, wait for the phone's `received` (default 10m)
   -manual              print the gnokey command instead of running gnokey
                        (see Signing by hand)
+
+gnokey-pair identity [flags] [key name or address]
 ```
+
+gnokey-pair runs until Ctrl-C (exit status 0). It fails only when gnokey or
+the relay cannot be reached. `gnokey-pair identity` needs neither the relay
+nor a node: it prints a key's address and name and the identity QR (Code and
+QR), for the key named or addressed, or the one the user picks from the
+keys that can sign.
 
 At startup gnokey-pair prints the resolved `gnokey` path and its version, so the
 user can see which binary will handle their key.
@@ -409,6 +486,8 @@ user can see which binary will handle their key.
 
 1. **Receive.** Allocate a code, show it and the QR, and wait. Then run the
    PAKE and the version exchange, show the check words, and receive the request.
+   A code nobody used within `-timeout`, or that a wrong guess burned, is
+   replaced by a new one.
 2. **Validate** before showing anything:
    - The request parses, `kind` and `mode` are known, and `tx` is within the
      size bound.
@@ -471,8 +550,17 @@ user can see which binary will handle their key.
      nothing broadcast. Only signing is delegated to gnokey: simulation and
      broadcast use no key, and doing them in-process gives structured errors
      instead of parsed CLI output.
-10. **Close** the channel once the phone sends `received`, or after `-linger`.
-    One request per run.
+10. **Next.** On a `multi` channel, wait for the next request: the terminal
+    says the phone is connected, with the check words, and an empty line
+    disconnects (a killed app never says goodbye). The phone's `close`, a lost
+    mailbox or that empty line ends the channel, and gnokey-pair shows a new
+    code. With a phone that does not list `multi`, close the channel once the
+    phone sends `received`, or after `-linger`, then show a new code.
+
+    The terminal has one reader: a line read starts only when gnokey-pair waits
+    for one, and the next question inherits a read still pending. A line typed
+    while idle thus answers the review of the request that arrives, and no read
+    is ever pending while gnokey asks for the password.
 
 ### Signing offline (local network)
 
@@ -611,6 +699,15 @@ What the review must show:
 - **While waiting.** The app shows the check words and "Review and approve on
   your computer". On `result` it sends `received` and shows the outcome. As
   today, it moves on only once the chain shows it.
+- **A lasting link.** The app lists `multi` and keeps the channel open in
+  memory (not across a restart). A row shows "Computer connected" with the
+  check words and a Disconnect button; every "Send to my computer" sends over
+  the open link without a new scan. When gnokey-pair ends the link, the app
+  says "Your computer disconnected", and the next send scans again.
+- **The identity.** The session builder's "Get from my computer" sends
+  `kind: identity` over the link (or scans first), and fills the master
+  address and key name from the answer. It also reads the identity QR of
+  `gnokey-pair identity`, which opens no link.
 - **Versions.** If gnokey-pair does not list `tx` / `sendtx`, the app falls back
   to the command.
 - **Offline signing.** A switch on the "Send to my computer" card, remembered:
@@ -775,6 +872,6 @@ channel.
 
 ## Open questions
 
-1. **More than one request per channel** (pairing once for a whole session's
-   renewals). Deferred until there is demand: one request per code keeps
-   gnokey-pair stateless.
+1. ~~**More than one request per channel**~~ Resolved (2026-12): a channel
+   both sides list `multi` for carries requests until either side closes it,
+   and gnokey-pair runs until Ctrl-C (Messages, Pipeline).

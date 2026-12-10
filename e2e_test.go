@@ -508,6 +508,99 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatalf("%v %+v", err, signed)
 		}
 	})
+
+	t.Run("identity then a transaction on one code", func(t *testing.T) {
+		e.identityThenTx(t, recipient)
+	})
+}
+
+// identityThenTx plays a phone that keeps the channel: it asks for the
+// identity, sends a transaction from it on the same code, then closes; the
+// terminal then shows a new code.
+func (e *e2e) identityThenTx(t *testing.T, recipient crypto.Address) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	ptmx, tty, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ptmx.Close()
+	defer tty.Close()
+	term := newTerminal(ptmx)
+	cfg := config{remote: e.remote, relay: e.relay, gnokey: e.gnokey, home: e.home, timeout: time.Minute, linger: 30 * time.Second}
+	p := &pairing{
+		cfg:      cfg,
+		allocate: allocateWormhole(cfg.relay),
+		in:       newLineReader(tty),
+		out:      tty,
+		keys:     &gnokeyBin{path: e.gnokey, home: e.home, stdin: tty, stdout: tty, stderr: tty},
+		dial:     dialNode,
+		now:      time.Now,
+	}
+	runCtx, stopRun := context.WithCancel(ctx)
+	defer stopRun()
+	runErr := make(chan error, 1)
+	go func() { runErr <- p.run(runCtx) }()
+	defer func() {
+		term.mu.Lock()
+		t.Log(term.buf.String())
+		term.mu.Unlock()
+	}()
+
+	code := term.wait(t, ctx, codeLine)[1]
+	phoneVersions := protocol.Versions{V: 1, Kinds: []string{protocol.KindTx, protocol.KindIdentity}, Features: []string{protocol.FeatureMulti}}
+	phone, err := wormhole.Join(ctx, wormhole.Config{RelayURL: e.relay, Versions: protocol.AppVersions(phoneVersions)}, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer phone.Close(ctx)
+	if err := phone.Handshake(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(v any) {
+		t.Helper()
+		raw, _ := json.Marshal(v)
+		if err := phone.Send(raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result := func() protocol.Result {
+		t.Helper()
+		b, err := phone.Recv(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var res protocol.Result
+		if err := json.Unmarshal(b, &res); err != nil {
+			t.Fatalf("%s: %v", b, err)
+		}
+		return res
+	}
+
+	ask(protocol.Request{Kind: protocol.KindIdentity, Requester: &protocol.Requester{Name: "e2e"}})
+	term.wait(t, ctx, regexp.MustCompile(`Send which key to the phone\? \[number, or Enter to cancel\]`))
+	ptmx.WriteString("1\n")
+	id := result()
+	if id.Status != protocol.StatusSuccess || id.Identity == nil || id.Identity.Address != e.signer.String() || id.Identity.Name != "test1" {
+		t.Fatalf("identity %+v %+v", id, id.Identity)
+	}
+
+	ask(e.request(t, protocol.ModeSendTx, bank.MsgSend{
+		FromAddress: e.signer, ToAddress: recipient, Amount: std.Coins{{Denom: "ugnot", Amount: 1}},
+	}))
+	typesPassword(t, ctx, term, ptmx)
+	if res := result(); res.Status != protocol.StatusSuccess || res.Height == 0 {
+		t.Fatalf("tx %+v", res)
+	}
+
+	ask(protocol.Close{Close: true})
+	term.wait(t, ctx, regexp.MustCompile(`The phone disconnected\.`))
+	term.wait(t, ctx, codeLine)
+	stopRun()
+	if err := <-runErr; err != nil {
+		t.Fatalf("gnokey-pair returned %v", err)
+	}
 }
 
 // runInTerminal runs command with sh in a terminal of its own, as the user

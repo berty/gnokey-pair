@@ -65,13 +65,28 @@ request, type `y`, and gnokey asks for your password (or your Ledger). With
 `sendtx` gnokey-pair broadcasts the transaction; with `signtx` it hands the
 signed bytes back to the phone.
 
+gnokey-pair keeps running until Ctrl-C. Once the phone has scanned the code,
+the two stay connected: the terminal says so, with the check words, and every
+later request from the phone (another session, a revoke, a sign-in) comes over
+the same connection, each with its own review. Press Enter to disconnect and
+get a new code; when the phone disconnects, a new code shows too.
+
+To fill in the master account on the phone, choose "Get from my computer" in
+the new-session screen and scan the code: gnokey-pair lists your keys that can
+sign, and sends the one you pick (its address and its name in gnokey), nothing
+else.
+
+Without a network on the computer, `gnokey-pair identity` (or
+`gnokey-pair identity mykey`) prints the same information as a QR to scan
+instead, with no relay and no node.
+
 | flag | default | |
 |---|---|---|
 | `-remote` | ask | node for the request's chain; without it, the phone's suggestion is used only if you agree |
 | `-relay` | `wss://gnokey-pair.berty.io/v1` | mailbox server, the same as the phone's (see [Running your own relay](#running-your-own-relay)) |
 | `-gnokey` | `$PATH` | gnokey binary; its path and version are printed first |
 | `-home` | gnokey's | passed to gnokey |
-| `-timeout` | `10m` | wait for the phone |
+| `-timeout` | `10m` | wait for the phone; then a new code |
 | `-linger` | `10m` | after answering, wait for the phone to confirm it read the answer |
 | `-manual` | off | print the gnokey command instead of running gnokey (see below) |
 

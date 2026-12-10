@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -152,7 +151,7 @@ func newPipelineCase() *pipelineCase {
 func (c *pipelineCase) pairing(in io.Reader, out io.Writer) *pairing {
 	return &pairing{
 		cfg:  config{remote: c.remote},
-		in:   bufio.NewReader(in),
+		in:   newLineReader(in),
 		out:  out,
 		keys: c.keys,
 		dial: func(remote string) (node, error) { c.dialed = remote; return c.node, nil },

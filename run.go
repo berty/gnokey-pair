@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -53,7 +52,7 @@ type config struct {
 // pairing serves one request: one code, one request, one result.
 type pairing struct {
 	cfg  config
-	in   *bufio.Reader // the terminal; gnokey reads the password from it too
+	in   *lineReader // the terminal; gnokey reads the password from it too
 	out  io.Writer
 	keys keybase
 	dial func(remote string) (node, error)
@@ -421,21 +420,15 @@ func writeTx(tx std.Tx) (dir, path string, err error) {
 	return dir, path, nil
 }
 
-// ask prints a yes/no question; only a typed y or yes means yes. Its reader
-// goroutine only outlives it on Ctrl-C, after which nothing reads the
-// terminal: one long-lived reader would steal gnokey's password.
+// ask prints a yes/no question; only a typed y or yes means yes. It reads
+// through p.in, so no read outlives it unless Ctrl-C ended the wait.
 func (p *pairing) ask(ctx context.Context, question string) (bool, error) {
 	p.printf("%s", question)
-	line := make(chan string, 1)
-	go func() {
-		s, _ := p.in.ReadString('\n')
-		line <- s
-	}()
-	select {
-	case s := <-line:
-		s = strings.ToLower(strings.TrimSpace(s))
-		return s == "y" || s == "yes", nil
-	case <-ctx.Done():
+	s, err := p.in.Next(ctx)
+	if ctx.Err() != nil {
 		return false, ctx.Err()
 	}
+	_ = err // a closed terminal answers no
+	s = strings.ToLower(strings.TrimSpace(s))
+	return s == "y" || s == "yes", nil
 }

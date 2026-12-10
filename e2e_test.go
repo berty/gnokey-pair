@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -242,7 +241,7 @@ func (e *e2e) pairAs(t *testing.T, u user, req protocol.Request, review ...*rege
 	}
 	p := &pairing{
 		cfg:  cfg,
-		in:   bufio.NewReader(tty),
+		in:   newLineReader(tty),
 		out:  tty,
 		keys: &gnokeyBin{path: e.gnokey, home: e.home, stdin: tty, stdout: tty, stderr: tty},
 		dial: dialNode,

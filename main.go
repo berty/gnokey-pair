@@ -4,7 +4,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -77,7 +76,7 @@ func execPair(ctx context.Context, cfg config) error {
 	cfg.gnokey = path
 	p := &pairing{
 		cfg:  cfg,
-		in:   bufio.NewReader(os.Stdin),
+		in:   newLineReader(os.Stdin),
 		out:  os.Stdout,
 		keys: &gnokeyBin{path: path, home: cfg.home, stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr},
 		dial: dialNode,

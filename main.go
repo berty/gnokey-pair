@@ -33,14 +33,16 @@ func main() {
 }
 
 func newCommand(cfg *config, out io.Writer) *commands.Command {
-	return commands.NewCommand(
+	cmd := commands.NewCommand(
 		commands.Metadata{
 			Name:       "gnokey-pair",
-			ShortUsage: "gnokey-pair [flags]",
+			ShortUsage: "gnokey-pair [flags] | gnokey-pair identity [flags] [key]",
 			ShortHelp:  "sign on this computer a transaction sent from your phone",
 			LongHelp: "gnokey-pair shows a code and a QR for Gnokey Mobile's \"Send to my computer\".\n" +
-				"It receives one unsigned transaction over an end-to-end encrypted channel,\n" +
-				"reviews it, signs it with gnokey, and broadcasts it or returns it to the phone.",
+				"Over an end-to-end encrypted channel it receives the phone's requests, one at a\n" +
+				"time, until either side ends the channel: it reviews each, signs it with gnokey,\n" +
+				"and broadcasts it or returns it to the phone. Ctrl-C quits.\n" +
+				"gnokey-pair identity shows a key's address and name as a QR, with no network.",
 		},
 		cfg,
 		func(ctx context.Context, args []string) error {
@@ -54,6 +56,8 @@ func newCommand(cfg *config, out io.Writer) *commands.Command {
 			return execPair(ctx, *cfg)
 		},
 	)
+	cmd.AddSubCommands(newIdentityCommand(cfg, out))
+	return cmd
 }
 
 func (c *config) RegisterFlags(fs *flag.FlagSet) {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -30,14 +31,14 @@ func (p *pairing) pickKey(ctx context.Context, question string) (*keyInfo, error
 			offered = append(offered, k)
 			p.printf("  %d. %s (%s) %s\n", len(offered), esc(k.Name), k.Type, k.Address)
 		} else {
-			p.printf("     %s (%s) %s — cannot sign, not offered\n", esc(k.Name), k.Type, k.Address)
+			p.printf("%s\n", p.st.note(fmt.Sprintf("     %s (%s) %s — cannot sign, not offered", esc(k.Name), k.Type, k.Address)))
 		}
 	}
 	if len(offered) == 0 {
 		return nil, failf(protocol.CodeSignerUnavailable, "no key that can sign in gnokey list")
 	}
 	for {
-		p.printf("%s", question)
+		p.printQuestion(question)
 		s, err := p.in.Next(ctx)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -61,7 +62,8 @@ func (p *pairing) processIdentity(ctx context.Context, raw []byte, words string)
 	if req.Requester != nil && req.Requester.Name != "" {
 		requester = esc(req.Requester.Name)
 	}
-	p.printf("\nThe phone asks for an identity (claimed requester: %s). Check words: %s\n", requester, words)
+	p.printf("\n%s %s %s %s\n", p.st.head("The phone asks for an identity"), p.st.note("(claimed requester: "+requester+")."),
+		p.st.prompt("Check words:"), p.st.match(words))
 	key, err := p.pickKey(ctx, "Send which key to the phone? [number, or Enter to cancel] ")
 	if err != nil {
 		return nil, err

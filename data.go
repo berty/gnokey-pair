@@ -124,13 +124,14 @@ func (p *pairing) processData(ctx context.Context, raw []byte, words string) (*p
 		}
 		cmd = append(cmd, req.scope().args()...)
 		cmd = append(cmd, "-data-path", dataPath, "-output-document", outPath, req.signer.String())
-		p.printf("\nRun this in another terminal; gnokey-pair then sends the proof to your phone.\n\n%s\n\nWaiting for the proof (at most %s, Ctrl-C to cancel)...\n", shellJoin(cmd), p.cfg.timeout)
+		p.printf("\n%s\n\n%s\n\n%s\n", p.st.prompt("Run this in another terminal; gnokey-pair then sends the proof to your phone."),
+			shellJoin(cmd), p.st.note(fmt.Sprintf("Waiting for the proof (at most %s, Ctrl-C to cancel)...", p.cfg.timeout)))
 		if proof, err = waitProof(ctx, outPath, p.cfg.timeout); err != nil {
 			return nil, err
 		}
 	} else {
 		if key != nil && key.Type == "ledger" {
-			p.printf("Confirm on the Ledger.\n")
+			p.printf("%s\n", p.st.prompt("Confirm on the Ledger."))
 		}
 		err = p.keys.SignData(ctx, dataPath, req.scope(), outPath)
 		switch {
@@ -151,30 +152,16 @@ func (p *pairing) processData(ctx context.Context, raw []byte, words string) (*p
 
 func (p *pairing) renderData(req *dataRequest, key *keyInfo, words string) {
 	var b strings.Builder
-	b.WriteString("gnokey-pair: request from your phone\n")
-	fmt.Fprintf(&b, "Check words:  %s      (compare with the phone; stop if they differ)\n\n", strings.Join(strings.Fields(words), "  "))
-	switch rq := req.Requester; {
-	case rq == nil || rq.Name == "" && rq.For == "":
-		line(&b, topColumn, "Requester", "not stated")
-	case rq.For == "":
-		line(&b, topColumn, "Requester", "%s   (claimed, not verified)", quote(rq.Name))
-	default:
-		line(&b, topColumn, "Requester", "%s for %s   (claimed, not verified)", quote(rq.Name), quote(rq.For))
-	}
+	st := p.st
+	reviewHeader(&b, st, words)
+	requesterLine(&b, st, req.Requester)
 	line(&b, topColumn, "Network", "%s", esc(req.ChainID))
-	signer := req.signer.String()
-	if key != nil {
-		signer += "  " + quote(key.Name)
-		if key.Type == "ledger" {
-			signer += " (Ledger: confirm on the device)"
-		}
-	}
-	line(&b, topColumn, "Signer", "%s", signer)
-	line(&b, topColumn, "For", "%s   (the service the proof is good for, as the phone states it)", esc(req.Origin))
+	line(&b, topColumn, "Signer", "%s", signerValue(st, req.signer, key))
+	line(&b, topColumn, "For", "%s   %s", esc(req.Origin), st.note("(the service the proof is good for, as the phone states it)"))
 	line(&b, topColumn, "Purpose", "%s", esc(req.Purpose))
-	line(&b, topColumn, "Action", "sign this text to prove the address is yours; nothing goes on chain")
+	line(&b, topColumn, "Action", "%s", st.strong("sign this text to prove the address is yours; nothing goes on chain"))
 	b.WriteString("\n")
-	line(&b, topColumn, "Text", "%s", quote(req.Data))
+	line(&b, topColumn, "Text", "%s", st.strong(quote(req.Data)))
 	b.WriteString("\n")
 	p.printf("%s", b.String())
 }

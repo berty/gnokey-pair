@@ -43,6 +43,7 @@ func newIdentityCommand(cfg *config, out io.Writer) *commands.Command {
 				cfg:  config{gnokey: path, home: cfg.home},
 				in:   newLineReader(os.Stdin),
 				out:  out,
+				st:   styleFor(out),
 				keys: &gnokeyBin{path: path, home: cfg.home, stdin: os.Stdin, stdout: out, stderr: os.Stderr},
 			}
 			var arg string
@@ -114,6 +115,7 @@ func (p *pairing) showIdentity(ctx context.Context, arg string) error {
 	if err != nil {
 		return err
 	}
-	p.printf("\nAddress  %s\nKey name %s\n\nIn Gnokey Mobile, choose \"Get from my computer\" and scan this code:\n\n%s\n", key.Address, esc(key.Name), qr)
+	p.printf("\nAddress  %s\nKey name %s\n\n%s\n\n%s\n", p.st.strong(key.Address), p.st.strong(esc(key.Name)),
+		p.st.prompt("In Gnokey Mobile, choose \"Get from my computer\" and scan this code:"), qr)
 	return nil
 }

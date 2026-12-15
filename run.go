@@ -53,6 +53,7 @@ type pairing struct {
 	allocate func(ctx context.Context, v protocol.Versions) (link, error)
 	in       *lineReader // the terminal; gnokey reads the password from it too
 	out      io.Writer
+	st       style // for out
 	keys     keybase
 	dial     func(remote string) (node, error)
 	now      func() time.Time
@@ -69,16 +70,16 @@ func (p *pairing) serve(ctx context.Context, raw []byte, words string) (protocol
 	var f *failure
 	switch {
 	case err == nil:
-		p.printf("\nDone.\n")
+		p.printf("\n%s\n", p.st.good("Done."))
 		return *res, nil
 	case ctx.Err() != nil, errors.Is(err, errCancelled):
-		p.printf("\nCancelled.\n")
+		p.printf("\n%s\n", p.st.warn("Cancelled."))
 		return protocol.Result{Status: protocol.StatusCancelled}, errCancelled
 	case errors.As(err, &f):
 	default:
 		f = &failure{code: protocol.CodeTxFailed, detail: err.Error()}
 	}
-	p.printf("\nFailed: %s\n", esc(f.detail))
+	p.printf("\n%s\n", p.st.bad("Failed: "+esc(f.detail)))
 	return protocol.Result{Status: protocol.StatusError, Code: f.code, Detail: f.detail}, f
 }
 
@@ -94,7 +95,7 @@ func (p *pairing) process(ctx context.Context, raw []byte, words string) (*proto
 	if err != nil {
 		return nil, err
 	}
-	rv := review{req: req, checkWords: words, now: now}
+	rv := review{req: req, checkWords: words, now: now, st: p.st}
 	var n node
 	var acc *std.BaseAccount
 	if req.Offline {
@@ -188,7 +189,7 @@ func (p *pairing) deliver(ctx context.Context, n node, mode string, signed std.T
 		}
 		return &protocol.Result{Status: protocol.StatusSuccess, SignedTx: base64.StdEncoding.EncodeToString(bz)}, nil
 	}
-	p.printf("Simulating the signed transaction...\n")
+	p.printf("%s\n", p.st.note("Simulating the signed transaction..."))
 	sim, err := n.Simulate(ctx, signed)
 	if err != nil {
 		return nil, err
@@ -196,7 +197,7 @@ func (p *pairing) deliver(ctx context.Context, n node, mode string, signed std.T
 	if sim.IsErr() {
 		return nil, failf(protocol.CodeTxFailed, "simulation failed, nothing was broadcast: %s", reason(sim.ResponseBase))
 	}
-	p.printf("Broadcasting...\n")
+	p.printf("%s\n", p.st.note("Broadcasting..."))
 	bres, err := n.Broadcast(ctx, signed)
 	switch {
 	case err != nil:
@@ -240,7 +241,7 @@ func (p *pairing) network(ctx context.Context, req *txRequest) (string, node, er
 		if u, err := url.Parse(req.RPC); err != nil || u.Scheme != "http" && u.Scheme != "https" {
 			return declined("the phone suggested an invalid node %s", quote(req.RPC))
 		}
-		ok, err := p.ask(ctx, fmt.Sprintf("No -remote given. Use the node the phone suggests for %s, %s? [y/N] ", esc(req.ChainID), esc(req.RPC)))
+		ok, err := p.ask(ctx, fmt.Sprintf("No -remote given. Use the node the phone suggests for %s, %s?", esc(req.ChainID), esc(req.RPC))+" [y/N] ")
 		if err != nil {
 			return "", nil, err
 		}
@@ -268,7 +269,7 @@ func (p *pairing) network(ctx context.Context, req *txRequest) (string, node, er
 func (p *pairing) findKey(ctx context.Context, signer crypto.Address) (*keyInfo, error) {
 	keys, err := p.keys.List(ctx)
 	if err != nil {
-		p.printf("warning: %s; trying to sign anyway\n", esc(err.Error()))
+		p.printf("%s\n", p.st.warn("warning: "+esc(err.Error())+"; trying to sign anyway"))
 		return nil, nil
 	}
 	for _, k := range keys {
@@ -316,7 +317,7 @@ func (p *pairing) sign(ctx context.Context, req *txRequest, acc *std.BaseAccount
 	}
 	defer os.RemoveAll(dir)
 	if key != nil && key.Type == "ledger" {
-		p.printf("Confirm on the Ledger.\n")
+		p.printf("%s\n", p.st.prompt("Confirm on the Ledger."))
 	}
 	err = p.keys.Sign(ctx, path, req.ChainID, acc.AccountNumber, acc.Sequence, req.signer.String())
 	switch {
@@ -359,7 +360,7 @@ func writeTx(tx std.Tx) (dir, path string, err error) {
 // ask prints a yes/no question; only a typed y or yes means yes. It reads
 // through p.in, so no read outlives it unless Ctrl-C ended the wait.
 func (p *pairing) ask(ctx context.Context, question string) (bool, error) {
-	p.printf("%s", question)
+	p.printQuestion(question)
 	s, err := p.in.Next(ctx)
 	if ctx.Err() != nil {
 		return false, ctx.Err()
@@ -367,4 +368,11 @@ func (p *pairing) ask(ctx context.Context, question string) (bool, error) {
 	_ = err // a closed terminal answers no
 	s = strings.ToLower(strings.TrimSpace(s))
 	return s == "y" || s == "yes", nil
+}
+
+// printQuestion prints a question in the prompt style. Its trailing space,
+// where the answer is typed, is left unstyled.
+func (p *pairing) printQuestion(question string) {
+	q := strings.TrimRight(question, " ")
+	p.printf("%s%s", p.st.prompt(q), question[len(q):])
 }

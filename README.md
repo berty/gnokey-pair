@@ -71,6 +71,11 @@ later request from the phone (another session, a revoke, a sign-in) comes over
 the same connection, each with its own review. Press Enter to disconnect and
 get a new code; when the phone disconnects, a new code shows too.
 
+In a terminal, what to act on stands out: questions and instructions in cyan,
+the code and the check words in magenta, warnings in yellow, failures in red,
+progress and hints dimmed. Set `NO_COLOR` for plain text; piped output is
+always plain.
+
 To fill in the master account on the phone, choose "Get from my computer" in
 the new-session screen and scan the code: gnokey-pair lists your keys that can
 sign, and sends the one you pick (its address and its name in gnokey), nothing

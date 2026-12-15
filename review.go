@@ -29,6 +29,7 @@ type review struct {
 	minFee     *std.Coin // nil when the gas price is unknown
 	sim        simulation
 	now        time.Time
+	st         style
 }
 
 type simulation struct {
@@ -51,41 +52,27 @@ const (
 
 func (r *review) render(w io.Writer) {
 	var b strings.Builder
+	st := r.st
 	tx := r.req.tx
-	b.WriteString("gnokey-pair: request from your phone\n")
-	fmt.Fprintf(&b, "Check words:  %s      (compare with the phone; stop if they differ)\n\n", strings.Join(strings.Fields(r.checkWords), "  "))
+	reviewHeader(&b, st, r.checkWords)
 	if r.req.Offline {
-		line(&b, topColumn, "Offline", "your phone asked to sign without checking against the chain")
+		line(&b, topColumn, "Offline", "%s", st.warn("your phone asked to sign without checking against the chain"))
 	}
 
-	switch rq := r.req.Requester; {
-	case rq == nil || rq.Name == "" && rq.For == "":
-		line(&b, topColumn, "Requester", "not stated")
-	case rq.For == "":
-		line(&b, topColumn, "Requester", "%s   (claimed, not verified)", quote(rq.Name))
-	default:
-		line(&b, topColumn, "Requester", "%s for %s   (claimed, not verified)", quote(rq.Name), quote(rq.For))
-	}
+	requesterLine(&b, st, r.req.Requester)
 	if r.req.Offline {
-		line(&b, topColumn, "Network", "%s   (not checked)", esc(r.req.ChainID))
+		line(&b, topColumn, "Network", "%s   %s", esc(r.req.ChainID), st.note("(not checked)"))
 	} else {
 		line(&b, topColumn, "Network", "%s via %s", esc(r.req.ChainID), esc(r.remote))
 	}
-	signer := r.req.signer.String()
-	if r.key != nil {
-		signer += "  " + quote(r.key.Name)
-		if r.key.Type == "ledger" {
-			signer += " (Ledger: confirm on the device)"
-		}
-	}
-	line(&b, topColumn, "Signer", "%s", signer)
+	line(&b, topColumn, "Signer", "%s", signerValue(st, r.req.signer, r.key))
 	if r.req.Offline {
-		line(&b, topColumn, "Account", "number %d, sequence %d, from the phone", r.req.accountNumber, r.req.sequence)
+		line(&b, topColumn, "Account", "number %d, sequence %d, %s", r.req.accountNumber, r.req.sequence, st.note("from the phone"))
 	}
 	if r.req.Mode == protocol.ModeSignTx {
-		line(&b, topColumn, "Action", "sign only; the phone broadcasts")
+		line(&b, topColumn, "Action", "%s", st.strong("sign only; the phone broadcasts"))
 	} else {
-		line(&b, topColumn, "Action", "sign and broadcast")
+		line(&b, topColumn, "Action", "%s", st.strong("sign and broadcast"))
 	}
 	b.WriteString("\n")
 
@@ -100,37 +87,74 @@ func (r *review) render(w io.Writer) {
 	fee := tx.Fee.GasFee
 	switch {
 	case r.req.Offline:
-		line(&b, topColumn, "Fee", "%s (gas %s); balance unknown", formatCoin(fee), formatInt(tx.Fee.GasWanted))
+		line(&b, topColumn, "Fee", "%s (gas %s); %s", formatCoin(fee), formatInt(tx.Fee.GasWanted), st.note("balance unknown"))
 	default:
 		line(&b, topColumn, "Fee", "%s (gas %s), balance %s", formatCoin(fee), formatInt(tx.Fee.GasWanted),
 			formatAmount(big.NewInt(r.balance.AmountOf(fee.Denom)), fee.Denom))
 		if fee.Amount > r.balance.AmountOf(fee.Denom) {
-			line(&b, topColumn, "", "warning: the balance cannot pay this fee")
+			line(&b, topColumn, "", "%s", st.warn("warning: the balance cannot pay this fee"))
 		}
 	}
 	if r.minFee != nil && r.minFee.Denom == fee.Denom && big.NewInt(fee.Amount).Cmp(new(big.Int).Mul(big.NewInt(r.minFee.Amount), big.NewInt(10))) > 0 {
-		line(&b, topColumn, "", "warning: more than 10 times the chain's minimum, %s", formatCoin(*r.minFee))
+		line(&b, topColumn, "", "%s", st.warn("warning: more than 10 times the chain's minimum, "+formatCoin(*r.minFee)))
 	}
 	switch {
 	case r.req.Offline:
-		line(&b, topColumn, "Simulation", "not run")
+		line(&b, topColumn, "Simulation", "%s", st.note("not run"))
 	case r.sim.skipped != "":
-		line(&b, topColumn, "Simulation", "not run: %s", esc(r.sim.skipped))
+		line(&b, topColumn, "Simulation", "%s", st.note("not run: "+esc(r.sim.skipped)))
 	case r.sim.err != "":
-		line(&b, topColumn, "Simulation", "would fail: %s", esc(r.sim.err))
+		line(&b, topColumn, "Simulation", "%s", st.bad("would fail: "+esc(r.sim.err)))
 	default:
-		line(&b, topColumn, "Simulation", "ok, %s gas", formatInt(r.sim.gasUsed))
+		line(&b, topColumn, "Simulation", "%s, %s gas", st.good("ok"), formatInt(r.sim.gasUsed))
 	}
 	b.WriteString("\n")
 	io.WriteString(w, b.String())
 }
 
+// reviewHeader opens a review: its title, and the check words to compare
+// with the phone's.
+func reviewHeader(b *strings.Builder, st style, words string) {
+	b.WriteString(st.head("gnokey-pair: request from your phone") + "\n")
+	fmt.Fprintf(b, "%s  %s      %s\n\n", st.prompt("Check words:"), st.match(strings.Join(strings.Fields(words), "  ")),
+		st.note("(compare with the phone; stop if they differ)"))
+}
+
+// requesterLine states who claims to ask: a label the phone was given, not
+// something verified.
+func requesterLine(b *strings.Builder, st style, rq *protocol.Requester) {
+	switch {
+	case rq == nil || rq.Name == "" && rq.For == "":
+		line(b, topColumn, "Requester", "%s", st.note("not stated"))
+	case rq.For == "":
+		line(b, topColumn, "Requester", "%s   %s", quote(rq.Name), st.note("(claimed, not verified)"))
+	default:
+		line(b, topColumn, "Requester", "%s for %s   %s", quote(rq.Name), quote(rq.For), st.note("(claimed, not verified)"))
+	}
+}
+
+// signerValue is the signer's address, with its key name when gnokey list
+// was read.
+func signerValue(st style, signer crypto.Address, key *keyInfo) string {
+	s := signer.String()
+	if key != nil {
+		s += "  " + quote(key.Name)
+		if key.Type == "ledger" {
+			s += " " + st.prompt("(Ledger: confirm on the device)")
+		}
+	}
+	return s
+}
+
 func (r *review) renderMsg(b *strings.Builder, i int, msg std.Msg) {
+	st := r.st
 	n := fmt.Sprintf("%d. ", i+1)
 	sub := func(label, format string, args ...any) { line(b, msgColumn, label, format, args...) }
+	// head writes the message's title line: what it does, in bold.
+	head := func(format string, args ...any) { b.WriteString(st.head(n+fmt.Sprintf(format, args...)) + "\n") }
 	switch m := msg.(type) {
 	case vm.MsgCall:
-		fmt.Fprintf(b, "%sCall  %s.%s\n", n, esc(m.PkgPath), esc(m.Func))
+		head("Call  %s.%s", esc(m.PkgPath), esc(m.Func))
 		names := r.params[i]
 		for j, arg := range m.Args {
 			label := fmt.Sprintf("#%d", j+1)
@@ -140,7 +164,7 @@ func (r *review) renderMsg(b *strings.Builder, i int, msg std.Msg) {
 			sub("", "%s = %s", label, quote(arg))
 		}
 		if len(m.Args) > 0 && len(names) != len(m.Args) {
-			sub("", "(parameter names unavailable)")
+			sub("", "%s", st.note("(parameter names unavailable)"))
 		}
 		if !m.Send.IsZero() {
 			sub("Send", "%s", formatCoins(m.Send))
@@ -149,9 +173,9 @@ func (r *review) renderMsg(b *strings.Builder, i int, msg std.Msg) {
 			sub("Max deposit", "%s", formatCoins(m.MaxDeposit))
 		}
 	case bank.MsgSend:
-		fmt.Fprintf(b, "%sSend  %s to %s\n", n, formatCoins(m.Amount), m.ToAddress)
+		head("Send  %s to %s", formatCoins(m.Amount), m.ToAddress)
 	case bank.MsgMultiSend:
-		fmt.Fprintf(b, "%sSend to several recipients\n", n)
+		head("Send to several recipients")
 		for _, in := range m.Inputs {
 			sub("From", "%s  %s", in.Address, formatCoins(in.Coins))
 		}
@@ -159,24 +183,24 @@ func (r *review) renderMsg(b *strings.Builder, i int, msg std.Msg) {
 			sub("To", "%s  %s", out.Address, formatCoins(out.Coins))
 		}
 	case auth.MsgCreateSession:
-		fmt.Fprintf(b, "%sCreate session  %s (%s)\n", n, crypto.PubKeyToBech32(m.SessionKey), m.SessionKey.Address())
+		head("Create session  %s (%s)", crypto.PubKeyToBech32(m.SessionKey), m.SessionKey.Address())
 		for _, e := range m.AllowPaths {
 			if w := allowWarning(e); w != "" {
-				sub("Allowed", "%s   warning: %s", esc(e), w)
+				sub("Allowed", "%s   %s", esc(e), st.warn("warning: "+w))
 			} else {
 				sub("Allowed", "%s", esc(e))
 			}
 		}
 		sub("Budget", "%s", r.budget(m))
 		if m.ExpiresAt == 0 {
-			sub("Expires", "never   warning: valid until revoked")
+			sub("Expires", "never   %s", st.warn("warning: valid until revoked"))
 		} else {
 			sub("Expires", "%s", r.expiry(m.ExpiresAt))
 		}
 	case auth.MsgRevokeSession:
-		fmt.Fprintf(b, "%sRevoke session  %s (%s)\n", n, crypto.PubKeyToBech32(m.SessionKey), m.SessionKey.Address())
+		head("Revoke session  %s (%s)", crypto.PubKeyToBech32(m.SessionKey), m.SessionKey.Address())
 		if r.sessions == nil {
-			sub("", r.sessionsUnknown())
+			sub("", "%s", st.note(r.sessionsUnknown()))
 			return
 		}
 		for _, s := range *r.sessions {
@@ -186,15 +210,14 @@ func (r *review) renderMsg(b *strings.Builder, i int, msg std.Msg) {
 				return
 			}
 		}
-		sub("", "warning: no such session on chain")
+		sub("", "%s", st.warn("warning: no such session on chain"))
 	case auth.MsgRevokeAllSessions:
-		fmt.Fprintf(b, "%sRevoke all sessions", n)
 		if r.sessions == nil {
-			b.WriteString("\n")
-			sub("", r.sessionsUnknown())
+			head("Revoke all sessions")
+			sub("", "%s", st.note(r.sessionsUnknown()))
 			return
 		}
-		fmt.Fprintf(b, "  %s on chain\n", plural(int64(len(*r.sessions)), "session"))
+		head("Revoke all sessions  %s on chain", plural(int64(len(*r.sessions)), "session"))
 		for _, s := range *r.sessions {
 			sub("Session", "%s  %s, expires %s", s.Address, escAll(s.AllowPaths), r.expiry(s.ExpiresAt))
 		}

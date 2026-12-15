@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"regexp"
 	"strconv"
@@ -38,12 +39,13 @@ func (p *pairing) byHand(ctx context.Context, req *txRequest, acc *std.BaseAccou
 		cmd := shellJoin(sign) +
 			" \\\n  && " + shellJoin(append(p.gnokeyCommand("broadcast"), "-dry-run", "-remote", remote, path)) +
 			" \\\n  && " + shellJoin(append(p.gnokeyCommand("broadcast"), "-remote", remote, path))
-		p.printf("\nRun this in another terminal; it signs and broadcasts. Your phone watches the chain.\n\n%s\n", cmd)
+		p.printf("\n%s\n\n%s\n", p.st.prompt("Run this in another terminal; it signs and broadcasts. Your phone watches the chain."), cmd)
 		return &protocol.Result{Status: protocol.StatusSuccess, Manual: true}, nil
 	}
 
 	defer os.RemoveAll(dir)
-	p.printf("\nRun this in another terminal; gnokey-pair then sends the signed transaction to your phone.\n\n%s\n\nWaiting for the signature (at most %s, Ctrl-C to cancel)...\n", shellJoin(sign), p.cfg.timeout)
+	p.printf("\n%s\n\n%s\n\n%s\n", p.st.prompt("Run this in another terminal; gnokey-pair then sends the signed transaction to your phone."),
+		shellJoin(sign), p.st.note(fmt.Sprintf("Waiting for the signature (at most %s, Ctrl-C to cancel)...", p.cfg.timeout)))
 	signed, err := waitSigned(ctx, path, p.cfg.timeout)
 	if err != nil {
 		return nil, err

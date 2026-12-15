@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -13,6 +14,9 @@ import (
 	"github.com/gnolang/gno/tm2/pkg/sdk/bank"
 	"github.com/gnolang/gno/tm2/pkg/std"
 )
+
+// sgr matches the escapes style writes.
+var sgr = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 var update = flag.Bool("update", false, "rewrite the golden files")
 
@@ -145,6 +149,18 @@ func TestReviewGolden(t *testing.T) {
 			}
 			if got != string(want) {
 				t.Fatalf("review differs from %s (go test -update):\n%s", path, got)
+			}
+
+			// Styled, it is the same text with only style's escapes added.
+			var sb strings.Builder
+			rv.st = style{on: true}
+			rv.render(&sb)
+			styled := sb.String()
+			if styled == got {
+				t.Fatal("styling added nothing")
+			}
+			if plain := sgr.ReplaceAllString(styled, ""); plain != got {
+				t.Fatalf("styled review is not the plain one once unstyled:\n%q", plain)
 			}
 		})
 	}

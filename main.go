@@ -82,6 +82,7 @@ func execPair(ctx context.Context, cfg config) error {
 		allocate: allocateWormhole(cfg.relay),
 		in:       newLineReader(os.Stdin),
 		out:      os.Stdout,
+		st:       styleFor(os.Stdout),
 		keys:     &gnokeyBin{path: path, home: cfg.home, stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr},
 		dial:     dialNode,
 		now:      time.Now,

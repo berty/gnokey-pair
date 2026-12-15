@@ -21,14 +21,14 @@ func (p *pairing) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	p.printf("Signing with %s (gnokey %s)\n", p.cfg.gnokey, esc(v))
+	p.printf("%s\n", p.st.note(fmt.Sprintf("Signing with %s (gnokey %s)", p.cfg.gnokey, esc(v))))
 	// data is announced only when this gnokey can sign a text
 	ours := versions
 	ours.Kinds = slices.Clone(versions.Kinds)
 	if p.keys.CanSignData(ctx) {
 		ours.Kinds = append(ours.Kinds, protocol.KindData)
 	} else {
-		p.printf("note: this gnokey has no sign-data with -origin and -purpose, so the phone cannot ask it to sign a text\n")
+		p.printf("%s\n", p.st.note("note: this gnokey has no sign-data with -origin and -purpose, so the phone cannot ask it to sign a text"))
 	}
 	for {
 		l, err := p.await(ctx, ours)
@@ -60,7 +60,9 @@ func (p *pairing) await(ctx context.Context, ours protocol.Versions) (link, erro
 			p.closeLink(ctx, l)
 			return nil, err
 		}
-		p.printf("\nOn your phone, choose \"Send to my computer\" or \"Get from my computer\" and scan this code, or type it:\n\n%s\n    %s\n\nWaiting for the phone (%s)...\n", qr, l.Code(), p.cfg.timeout)
+		p.printf("\n%s\n\n%s\n    %s\n\n%s\n",
+			p.st.prompt("On your phone, choose \"Send to my computer\" or \"Get from my computer\" and scan this code, or type it:"),
+			qr, p.st.match(l.Code()), p.st.note(fmt.Sprintf("Waiting for the phone (%s)...", p.cfg.timeout)))
 
 		wctx, cancel := context.WithTimeout(ctx, p.cfg.timeout)
 		err = p.handshake(wctx, l)
@@ -74,13 +76,13 @@ func (p *pairing) await(ctx context.Context, ours protocol.Versions) (link, erro
 		case ctx.Err() != nil:
 			return nil, ctx.Err()
 		case errors.Is(err, wormhole.ErrWrongCode):
-			p.printf("Someone used a wrong code, so it is burned; here is a new one.\n")
+			p.printf("%s\n", p.st.warn("Someone used a wrong code, so it is burned; here is a new one."))
 		case expired:
-			p.printf("No phone came; here is a new code.\n")
+			p.printf("%s\n", p.st.note("No phone came; here is a new code."))
 		case errors.Is(err, wormhole.ErrMailboxLost), errors.Is(err, wormhole.ErrClosed), errors.Is(err, wormhole.ErrCrowded):
 			// The relay pruned the mailbox (a laptop that slept), or
 			// others took the code: a new code, as for a lost link.
-			p.printf("The relay lost this code; here is a new one.\n")
+			p.printf("%s\n", p.st.note("The relay lost this code; here is a new one."))
 		default:
 			return nil, err
 		}
@@ -112,7 +114,7 @@ func (p *pairing) handshake(ctx context.Context, l link) error {
 // Close, a lost channel, an empty line on the terminal, or Ctrl-C.
 func (p *pairing) converse(ctx context.Context, l link) {
 	words := l.CheckWords()
-	p.printf("Connected to the phone. Check words: %s (your phone shows the same)\n", words)
+	p.printf("%s %s %s %s\n", p.st.good("Connected to the phone."), p.st.prompt("Check words:"), p.st.match(words), p.st.note("(your phone shows the same)"))
 	if !peerMulti(l.PeerVersions()) {
 		p.serveOne(ctx, l, words)
 		return
@@ -140,7 +142,7 @@ func (p *pairing) converse(ctx context.Context, l link) {
 
 	terminal := true
 	for {
-		p.printf("%s\n", waitingLine)
+		p.printf("%s\n", p.st.note(waitingLine))
 		var lines <-chan string
 		if terminal {
 			lines = p.in.Line()
@@ -155,10 +157,10 @@ func (p *pairing) converse(ctx context.Context, l link) {
 				continue
 			}
 			if strings.TrimSpace(s) != "" {
-				p.printf("Press Enter alone to disconnect.\n")
+				p.printf("%s\n", p.st.note("Press Enter alone to disconnect."))
 				continue
 			}
-			p.printf("Disconnected.\n")
+			p.printf("%s\n", p.st.note("Disconnected."))
 			p.bye(ctx, l)
 			return
 		case <-lost:
@@ -166,12 +168,12 @@ func (p *pairing) converse(ctx context.Context, l link) {
 				p.bye(ctx, l)
 				return
 			}
-			p.printf("\nThe channel to the phone is gone.\n")
+			p.printf("\n%s\n", p.st.warn("The channel to the phone is gone."))
 			p.closeLink(ctx, l)
 			return
 		case b := <-msgs:
 			if isClose(b) {
-				p.printf("\nThe phone disconnected.\n")
+				p.printf("\n%s\n", p.st.note("The phone disconnected."))
 				p.closeLink(ctx, l)
 				return
 			}
@@ -185,7 +187,7 @@ func (p *pairing) converse(ctx context.Context, l link) {
 				return
 			}
 			p.finishByHand(ctx)
-			p.printf("\nConnected to the phone. Check words: %s\n", words)
+			p.printf("\n%s %s %s\n", p.st.good("Connected to the phone."), p.st.prompt("Check words:"), p.st.match(words))
 		}
 	}
 }
@@ -200,7 +202,7 @@ func (p *pairing) serveOne(ctx context.Context, l link, words string) {
 	defer cancel()
 	raw, err := l.Recv(wctx)
 	if err != nil {
-		p.printf("Waiting for the request: %s\n", esc(err.Error()))
+		p.printf("%s\n", p.st.bad("Waiting for the request: "+esc(err.Error())))
 		return
 	}
 	res, _ := p.serve(ctx, raw, words)
@@ -208,7 +210,7 @@ func (p *pairing) serveOne(ctx context.Context, l link, words string) {
 		return
 	}
 	if ctx.Err() == nil {
-		p.printf("Waiting for the phone to read the answer (at most %s, Ctrl-C to quit)...\n", p.cfg.linger)
+		p.printf("%s\n", p.st.note(fmt.Sprintf("Waiting for the phone to read the answer (at most %s, Ctrl-C to quit)...", p.cfg.linger)))
 		lctx, cancel := context.WithTimeout(ctx, p.cfg.linger)
 		defer cancel()
 		l.Recv(lctx) // received; nothing depends on it
@@ -220,7 +222,7 @@ func (p *pairing) serveOne(ctx context.Context, l link, words string) {
 func (p *pairing) answer(l link, res protocol.Result) bool {
 	b, _ := json.Marshal(res)
 	if err := l.Send(b); err != nil {
-		p.printf("Answering the phone: %s\n", esc(err.Error()))
+		p.printf("%s\n", p.st.bad("Answering the phone: "+esc(err.Error())))
 		return false
 	}
 	return true

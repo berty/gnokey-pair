@@ -39,19 +39,18 @@ The macOS binaries are signed and notarized. `checksums.txt` in the release
 lists every archive's SHA-256: `shasum -a 256 -c checksums.txt --ignore-missing`.
 
 From source, with Go: `git clone https://github.com/berty/gnokey-pair && cd
-gnokey-pair && make install` (into `$(go env GOPATH)/bin`). `go install
-github.com/berty/gnokey-pair@latest` does not work yet: go.mod replaces gno
-with a fork, for the reason below.
+gnokey-pair && make install` (into `$(go env GOPATH)/bin`), or `go install
+github.com/berty/gnokey-pair@latest`.
 
 ### gnokey
 
 Any gnokey signs transactions. Proving an identity when a web app asks you to
 sign in needs a `gnokey sign-data` that binds the proof to the service's origin
-and a purpose (`-origin`, `-purpose`), which is not in a gno release yet
-([gnolang/gno#6322](https://github.com/gnolang/gno/pull/6322)). Until then,
-build it from a clone of this repository: `make install.gnokey`. With an older
-gnokey, gnokey-pair still signs transactions, and tells the phone it cannot
-sign a text.
+and a purpose (`-origin`, `-purpose`), which is in gno master but not in a gno
+release yet ([gnolang/gno#6322](https://github.com/gnolang/gno/pull/6322)).
+Until then, build it from a clone of this repository: `make install.gnokey`.
+With an older gnokey, gnokey-pair still signs transactions, and tells the
+phone it cannot sign a text.
 
 ## Use
 

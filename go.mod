@@ -4,7 +4,7 @@ go 1.25.9
 
 require (
 	github.com/creack/pty v1.1.24
-	github.com/gnolang/gno v1.5.1-0.20260928125126-5cdbc25fcde0
+	github.com/gnolang/gno v0.0.0-20261217144307-b7190c08ceaa
 	golang.org/x/crypto v0.53.0
 	rsc.io/qr v0.2.0
 )
@@ -106,6 +106,3 @@ require (
 	google.golang.org/protobuf v1.36.11 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
-
-// gnokey sign-data and std.VerifySignData, until gnolang/gno#6322 is merged.
-replace github.com/gnolang/gno => github.com/D4ryl00/gno v0.0.0-20261207114531-5a1493273fb0
